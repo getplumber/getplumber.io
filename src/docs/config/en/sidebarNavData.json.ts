@@ -13,7 +13,7 @@ const sidebarNavData: DocsSidebarNavData = {
       id: "api",
       title: "Documentation",
       description: "Plumber documentation",
-      icon: "tabler/file-text",
+      icon: "pixel/file-text",
       // Ordered list of sidebar sections for the single 'api' tab
       // The "id" of each section should match a folder in the docs content collection,
       // except 'cli' whose navLinks below drive the /docs/cli/* alias routes

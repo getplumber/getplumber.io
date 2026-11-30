@@ -16,7 +16,7 @@ interface Props {
 const { provider } = Astro.props;
 
 const label = provider === "gitlab" ? "GitLab" : "GitHub";
-const icon = provider === "gitlab" ? "tabler/brand-gitlab" : "tabler/brand-github";
+const icon = provider === "gitlab" ? "social/gitlab" : "social/github";
 ---
 
 <span
@@ -28,6 +28,6 @@ const icon = provider === "gitlab" ? "tabler/brand-gitlab" : "tabler/brand-githu
   ]}
   title={label}
 >
-  <Icon name={icon} color="currentColor" size="16px" aria-hidden="true" />
+  <Icon name={icon} color="currentColor" size="12px" aria-hidden="true" />
   <span class="sr-only">{label}</span>
 </span>

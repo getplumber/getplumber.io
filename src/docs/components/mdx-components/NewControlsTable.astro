@@ -10,7 +10,8 @@
  *   <NewControlsTable keys={["pullRequestTargetMustNotCheckoutHead", ...]} />
  */
 import { Icon } from "astro-icon/components";
-import { issues, controlCatalog, type Provider } from "@/data/issues";
+
+import { controlCatalog, issues, type Provider } from "@/data/issues";
 
 interface Props {
   keys: string[];
@@ -88,32 +89,30 @@ function renderInline(text: string): string {
       </tr>
     </thead>
     <tbody>
-      {
-        rows.map((row) => (
-          <tr class="border-border/60 hover:bg-muted/30 border-b transition-colors">
-            <td class="text-foreground/90 px-3 py-2.5 align-top font-medium">{row.name}</td>
-            <td class="px-3 py-2.5 align-top">
-              <span class="inline-flex flex-wrap gap-1">
-                {row.providers.includes("github") && (
-                  <span class="inline-flex items-center gap-1 rounded-full bg-foreground/10 px-2 py-0.5 text-xs font-medium">
-                    <Icon name="tabler/brand-github" class="h-3.5 w-3.5" />
-                    GitHub
-                  </span>
-                )}
-                {row.providers.includes("gitlab") && (
-                  <span class="inline-flex items-center gap-1 rounded-full bg-orange-500/15 px-2 py-0.5 text-xs font-medium text-orange-600 dark:text-orange-300">
-                    <Icon name="tabler/brand-gitlab" class="h-3.5 w-3.5" />
-                    GitLab
-                  </span>
-                )}
-              </span>
-            </td>
-            <td class="text-foreground/80 px-3 py-2.5 align-top text-[0.85em] leading-snug">
-              <span set:html={renderInline(row.description)} />
-            </td>
-          </tr>
-        ))
-      }
+      {rows.map((row) => (
+        <tr class="border-border/60 hover:bg-muted/30 border-b transition-colors">
+          <td class="text-foreground/90 px-3 py-2.5 align-top font-medium">{row.name}</td>
+          <td class="px-3 py-2.5 align-top">
+            <span class="inline-flex flex-wrap gap-1">
+              {row.providers.includes("github") && (
+                <span class="inline-flex items-center gap-1 rounded-full bg-foreground/10 px-2 py-0.5 text-xs font-medium">
+                  <Icon name="social/github" class="h-3 w-3" />
+                  GitHub
+                </span>
+              )}
+              {row.providers.includes("gitlab") && (
+                <span class="inline-flex items-center gap-1 rounded-full bg-orange-500/15 px-2 py-0.5 text-xs font-medium text-orange-600 dark:text-orange-300">
+                  <Icon name="social/gitlab" class="h-3 w-3" />
+                  GitLab
+                </span>
+              )}
+            </span>
+          </td>
+          <td class="text-foreground/80 px-3 py-2.5 align-top text-[0.85em] leading-snug">
+            <span set:html={renderInline(row.description)} />
+          </td>
+        </tr>
+      ))}
     </tbody>
   </table>
 </div>

@@ -18,18 +18,18 @@
  */
 import { Icon } from "astro-icon/components";
 
-import ProviderTabs from "@/docs/components/mdx-components/ProviderTabs.astro";
 import { controlIdFor } from "@/data/controlIds";
 import { categoryOrderRank, issueCodeRank } from "@/data/issueCategoryOrder";
 import {
-  type IssueProviderContent,
   issueDisplayTitle,
+  type IssueProviderContent,
   issues,
   isVisibleProviderContent,
   type Provider,
   SHOW_ROADMAP,
 } from "@/data/issues";
 import ProviderBadge from "@/docs/components/mdx-components/ProviderBadge.astro";
+import ProviderTabs from "@/docs/components/mdx-components/ProviderTabs.astro";
 import { isCliDocsPath } from "@/docs/js/docsUtils";
 
 interface Props {
@@ -126,8 +126,12 @@ const combinedRows: Row[] = Object.entries(issues)
   .filter(({ providers }) => providers.length > 0)
   .map(({ code, doc, providers }) => {
     const primary = providers[0];
-    const gitlabTitle = providers.includes("gitlab") ? issueDisplayTitle(doc, "gitlab")! : undefined;
-    const githubTitle = providers.includes("github") ? issueDisplayTitle(doc, "github")! : undefined;
+    const gitlabTitle = providers.includes("gitlab")
+      ? issueDisplayTitle(doc, "gitlab")!
+      : undefined;
+    const githubTitle = providers.includes("github")
+      ? issueDisplayTitle(doc, "github")!
+      : undefined;
     const title = gitlabTitle ?? githubTitle!;
     return {
       code,
@@ -177,132 +181,131 @@ const defaultProvider: PanelId = "gitlab";
 
 {showProviderTabs && <ProviderTabs defaultProvider={defaultProvider} includeAll={true} />}
 
-{
-  panels.map((p) => {
-    const groups = p.groups;
-    const hasShipping = groups.shipping.size > 0;
-    const hasRoadmap = groups.roadmap.size > 0;
-    const hasContent = hasShipping || hasRoadmap;
-    return (
-      <div
-        data-provider-panel={p.id}
-        class:list={["provider-panel not-prose mt-6", p.id === defaultProvider ? "" : "hidden"]}
-      >
-        {!hasContent && (
-          <p class="text-sm text-muted-foreground">
-            {p.id === "all" ? "No issues yet." : `No ${p.label} issues yet.`}
-          </p>
-        )}
+{panels.map((p) => {
+  const groups = p.groups;
+  const hasShipping = groups.shipping.size > 0;
+  const hasRoadmap = groups.roadmap.size > 0;
+  const hasContent = hasShipping || hasRoadmap;
+  return (
+    <div
+      data-provider-panel={p.id}
+      class:list={["provider-panel not-prose mt-6", p.id === defaultProvider ? "" : "hidden"]}
+    >
+      {!hasContent && (
+        <p class="text-sm text-muted-foreground">
+          {p.id === "all" ? "No issues yet." : `No ${p.label} issues yet.`}
+        </p>
+      )}
 
-        {SHOW_ROADMAP && hasShipping && hasRoadmap && p.id === "gitlab" && (
-          <div class="mb-6 flex items-center gap-2 text-base font-semibold text-foreground">
-            <span class="text-amber-600 dark:text-amber-400">★</span>
-            <span>Currently shipping</span>
-            <span class="text-xs font-normal text-muted-foreground">
-              {Array.from(groups.shipping.values()).reduce((n, l) => n + l.length, 0)} issues
-            </span>
-          </div>
-        )}
+      {SHOW_ROADMAP && hasShipping && hasRoadmap && p.id === "gitlab" && (
+        <div class="mb-6 flex items-center gap-2 text-base font-semibold text-foreground">
+          <span class="text-amber-600 dark:text-amber-400">★</span>
+          <span>Currently shipping</span>
+          <span class="text-xs font-normal text-muted-foreground">
+            {Array.from(groups.shipping.values()).reduce((n, l) => n + l.length, 0)} issues
+          </span>
+        </div>
+      )}
 
-        {(() => {
-          const renderCategory = (category: string, entries: Row[]) => (
-            <div>
-              <h2 class="text-sm font-semibold uppercase tracking-widest text-muted-foreground mb-3 pb-2 border-b border-border">
-                {category}
-              </h2>
-              <div class="flex flex-col">
-                {entries.map((entry) => (
-                  <a
-                    href={`${docsBase}/issues/${entry.code}?p=${entry.linkProvider}`}
-                    class="group flex flex-col gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 hover:border-muted-foreground/40 hover:bg-muted/70 transition-all md:flex-row md:items-center md:gap-3"
-                  >
-                    <div class="flex min-w-0 items-center gap-3 md:flex-1">
-                      <span
-                        class="shrink-0 font-mono text-xs font-bold text-primary-600 dark:text-primary-400 w-[5rem]"
-                        title="Unique identifier for this issue"
-                      >
-                        {entry.code}
-                      </span>
-                      <span class="flex-1 min-w-0 text-xs md:text-sm text-foreground/80 group-hover:text-foreground transition-colors leading-snug">
-                        <span title={entry.altTitle ? `GitHub: ${entry.altTitle}` : undefined}>
-                          {entry.title}
-                        </span>
-                        {entry.altTitle && (
-                          <span class="block text-[11px] text-muted-foreground">
-                            GitHub: {entry.altTitle}
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-1.5 md:shrink-0">
-                      {controlIdFor(entry.content.controlConfigKey) && (
-                        <span
-                          class="inline-flex items-center rounded px-2 h-[26px] font-mono text-[10px] md:text-xs font-semibold text-foreground/80 bg-muted ring-1 ring-inset ring-border"
-                          title={`Control ${controlIdFor(entry.content.controlConfigKey)}, ${entry.content.controlName}: the id the Platform's Policies page shows`}
-                        >
-                          {controlIdFor(entry.content.controlConfigKey)}
-                        </span>
-                      )}
-                      {entry.providers?.map((id) => <ProviderBadge provider={id} />)}
-                      {SHOW_ROADMAP && entry.content.status === "roadmap" && (
-                        <span
-                          class="inline-flex items-center leading-none gap-1 rounded px-2 text-[10px] h-[26px] md:text-xs font-medium ring-1 ring-inset bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-200 ring-amber-300 dark:ring-amber-700/50"
-                          title="On the roadmap: Rego exists, but findings are held back by the engine's bench gate."
-                        >
-                          ⏳ Roadmap
-                        </span>
-                      )}
-                      <span
-                        class={`inline-flex items-center leading-none gap-1 rounded px-2 text-[10px] h-[26px] md:text-xs font-medium ring-1 ring-inset ${severityBadge[entry.content.severity]}`}
-                        title="How severe the impact is if this issue is not fixed"
-                      >
-                        <Icon name="tabler/alert-triangle" color="currentColor" size="15px" />
-                        {entry.content.severity.charAt(0).toUpperCase() + entry.content.severity.slice(1)}
-                      </span>
-                    </div>
-                  </a>
-                ))}
-              </div>
-            </div>
-          );
-          const roadmapCount = Array.from(groups.roadmap.values()).reduce((n, l) => n + l.length, 0);
-          return (
-            <>
-              <div class="space-y-10">
-                {sortCategoryEntries([...groups.shipping.entries()]).map(([cat, entries]) =>
-                  renderCategory(cat, entries),
-                )}
-              </div>
-
-              {SHOW_ROADMAP && hasRoadmap && (
-                <>
-                  <div class="mt-12 mb-6 border-t border-border pt-6 flex flex-wrap items-center gap-3">
-                    <span class="text-base font-semibold text-foreground">
-                      <span class="text-amber-600 dark:text-amber-400">⏳</span> On the roadmap
+      {(() => {
+        const renderCategory = (category: string, entries: Row[]) => (
+          <div>
+            <h2 class="text-sm font-semibold uppercase tracking-widest text-muted-foreground mb-3 pb-2 border-b border-border">
+              {category}
+            </h2>
+            <div class="flex flex-col">
+              {entries.map((entry) => (
+                <a
+                  href={`${docsBase}/issues/${entry.code}?p=${entry.linkProvider}`}
+                  class="group flex flex-col gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 hover:border-muted-foreground/40 hover:bg-muted/70 transition-all md:flex-row md:items-center md:gap-3"
+                >
+                  <div class="flex min-w-0 items-center gap-3 md:flex-1">
+                    <span
+                      class="shrink-0 font-mono text-xs font-bold text-primary-600 dark:text-primary-400 w-[5rem]"
+                      title="Unique identifier for this issue"
+                    >
+                      {entry.code}
                     </span>
-                    <span class="text-xs text-muted-foreground">
-                      {roadmapCount} issues
+                    <span class="flex-1 min-w-0 text-xs md:text-sm text-foreground/80 group-hover:text-foreground transition-colors leading-snug">
+                      <span title={entry.altTitle ? `GitHub: ${entry.altTitle}` : undefined}>
+                        {entry.title}
+                      </span>
+                      {entry.altTitle && (
+                        <span class="block text-[11px] text-muted-foreground">
+                          GitHub: {entry.altTitle}
+                        </span>
+                      )}
                     </span>
                   </div>
-                  <p class="text-xs text-muted-foreground mb-6 max-w-3xl leading-relaxed">
-                    The controls below are implemented in the engine's Rego
-                    catalog but their findings are held back by the engine's
-                    dev-side bench gate before reaching any output. They are
-                    listed so the codes Plumber may surface in future releases
-                    stay stable. Adding them to your{" "}
-                    <code class="bg-muted px-1.5 py-0.5 rounded text-foreground">.plumber.yaml</code> today has no effect.
-                  </p>
-                  <div class="space-y-10">
-                    {sortCategoryEntries([...groups.roadmap.entries()]).map(([cat, entries]) =>
-                      renderCategory(cat, entries),
+                  <div class="flex flex-wrap items-center gap-1.5 md:shrink-0">
+                    {controlIdFor(entry.content.controlConfigKey) && (
+                      <span
+                        class="inline-flex items-center rounded px-2 h-[26px] font-mono text-[10px] md:text-xs font-semibold text-foreground/80 bg-muted ring-1 ring-inset ring-border"
+                        title={`Control ${controlIdFor(entry.content.controlConfigKey)}, ${entry.content.controlName}: the id the Platform's Policies page shows`}
+                      >
+                        {controlIdFor(entry.content.controlConfigKey)}
+                      </span>
                     )}
+                    {entry.providers?.map((id) => (
+                      <ProviderBadge provider={id} />
+                    ))}
+                    {SHOW_ROADMAP && entry.content.status === "roadmap" && (
+                      <span
+                        class="inline-flex items-center leading-none gap-1 rounded px-2 text-[10px] h-[26px] md:text-xs font-medium ring-1 ring-inset bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-200 ring-amber-300 dark:ring-amber-700/50"
+                        title="On the roadmap: Rego exists, but findings are held back by the engine's bench gate."
+                      >
+                        ⏳ Roadmap
+                      </span>
+                    )}
+                    <span
+                      class={`inline-flex items-center leading-none gap-1 rounded px-2 text-[10px] h-[26px] md:text-xs font-medium ring-1 ring-inset ${severityBadge[entry.content.severity]}`}
+                      title="How severe the impact is if this issue is not fixed"
+                    >
+                      <Icon name="pixel/warning-diamond" color="currentColor" size="12px" />
+                      {entry.content.severity.charAt(0).toUpperCase() +
+                        entry.content.severity.slice(1)}
+                    </span>
                   </div>
-                </>
+                </a>
+              ))}
+            </div>
+          </div>
+        );
+        const roadmapCount = Array.from(groups.roadmap.values()).reduce((n, l) => n + l.length, 0);
+        return (
+          <>
+            <div class="space-y-10">
+              {sortCategoryEntries([...groups.shipping.entries()]).map(([cat, entries]) =>
+                renderCategory(cat, entries),
               )}
-            </>
-          );
-        })()}
-      </div>
-    );
-  })
-}
+            </div>
+
+            {SHOW_ROADMAP && hasRoadmap && (
+              <>
+                <div class="mt-12 mb-6 border-t border-border pt-6 flex flex-wrap items-center gap-3">
+                  <span class="text-base font-semibold text-foreground">
+                    <span class="text-amber-600 dark:text-amber-400">⏳</span> On the roadmap
+                  </span>
+                  <span class="text-xs text-muted-foreground">{roadmapCount} issues</span>
+                </div>
+                <p class="text-xs text-muted-foreground mb-6 max-w-3xl leading-relaxed">
+                  The controls below are implemented in the engine's Rego catalog but their findings
+                  are held back by the engine's dev-side bench gate before reaching any output. They
+                  are listed so the codes Plumber may surface in future releases stay stable. Adding
+                  them to your{" "}
+                  <code class="bg-muted px-1.5 py-0.5 rounded text-foreground">.plumber.yaml</code>{" "}
+                  today has no effect.
+                </p>
+                <div class="space-y-10">
+                  {sortCategoryEntries([...groups.roadmap.entries()]).map(([cat, entries]) =>
+                    renderCategory(cat, entries),
+                  )}
+                </div>
+              </>
+            )}
+          </>
+        );
+      })()}
+    </div>
+  );
+})}

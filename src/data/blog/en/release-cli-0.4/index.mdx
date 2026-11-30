@@ -9,14 +9,14 @@ heroImage: ./heroImage.png
 categories:
   - "releases-cli"
 tocHeadingIcons:
-  the-plumber-score-is-the-gate-now: tabler/award
-  "The Plumber Score is the gate now": tabler/award
-  push-your-score-get-a-live-badge: tabler/cloud
-  "Push your score, get a live badge": tabler/cloud
-  nine-new-controls-and-a-deeper-github-surface: home/warning-diamond
-  "Nine new controls, and a deeper GitHub surface": home/warning-diamond
-  sharper-detection: tabler/zoom
-  "Sharper detection": tabler/zoom
+  the-plumber-score-is-the-gate-now: pixel/trophy
+  "The Plumber Score is the gate now": pixel/trophy
+  push-your-score-get-a-live-badge: pixel/cloud
+  "Push your score, get a live badge": pixel/cloud
+  nine-new-controls-and-a-deeper-github-surface: pixel/warning-diamond
+  "Nine new controls, and a deeper GitHub surface": pixel/warning-diamond
+  sharper-detection: pixel/search
+  "Sharper detection": pixel/search
 ---
 
 import { Icon } from "astro-icon/components";
@@ -25,7 +25,7 @@ import { Icon } from "astro-icon/components";
 
 > **A bigger control library, a severity-weighted A-E score that gates your build, and a badge to show it off.**
 
-## <span class="inline-flex items-center gap-2.5 not-content"><Icon name="home/warning-diamond" class="h-7 w-7 shrink-0" aria-hidden="true" />Nine new controls, and a deeper GitHub surface</span>
+## <span class="inline-flex items-center gap-2.5 not-content"><Icon name="pixel/warning-diamond" class="h-6 w-6 shrink-0" aria-hidden="true" />Nine new controls, and a deeper GitHub surface</span>
 
 Nine new controls landed this cycle, across GitHub and GitLab. They target the supply-chain and secret-exposure classes seen in real incidents over the past year.
 
@@ -39,7 +39,7 @@ Nine new controls landed this cycle, across GitHub and GitLab. They target the s
 
 The full control list, with per-control configuration and an issue page for every code, lives in the controls reference for [GitHub](/docs/use-plumber/controls?p=github) and [GitLab](/docs/use-plumber/controls?p=gitlab).
 
-## <span class="inline-flex items-center gap-2.5 not-content"><Icon name="tabler/zoom" class="h-7 w-7 shrink-0" aria-hidden="true" />Sharper detection</span>
+## <span class="inline-flex items-center gap-2.5 not-content"><Icon name="pixel/search" class="h-6 w-6 shrink-0" aria-hidden="true" />Sharper detection</span>
 
 Plumber did not only add controls this cycle. Existing ones got more precise, which matters just as much: a control that cries wolf trains people to ignore it.
 
@@ -49,7 +49,7 @@ Plumber did not only add controls this cycle. Existing ones got more precise, wh
 
 Every new control is a Rego rule on the same OPA policy engine Plumber already uses, so it inherits the shared scoring model, JSON output, and issue codes with no new machinery.
 
-## <span class="inline-flex items-center gap-2.5 not-content"><Icon name="tabler/award" class="h-7 w-7 shrink-0" aria-hidden="true" />The Plumber Score is the gate now</span>
+## <span class="inline-flex items-center gap-2.5 not-content"><Icon name="pixel/trophy" class="h-6 w-6 shrink-0" aria-hidden="true" />The Plumber Score is the gate now</span>
 
 0.4 makes the **Plumber Score** the gate: severity-weighted points from 0 to 100, an **A-E** letter, and a malus for any critical issue. It reflects real risk, not a count of checks that passed.
 
@@ -63,7 +63,7 @@ This is the one breaking change in 0.4.0.
 The full points model, severity weights, and the critical malus are documented on the [Plumber Score page](/docs/cli/how-the-analysis-works#7-points-and-letter).
 </Admonition>
 
-## <span class="inline-flex items-center gap-2.5 not-content"><Icon name="tabler/cloud" class="h-7 w-7 shrink-0" aria-hidden="true" />Push your score, get a live badge</span>
+## <span class="inline-flex items-center gap-2.5 not-content"><Icon name="pixel/cloud" class="h-6 w-6 shrink-0" aria-hidden="true" />Push your score, get a live badge</span>
 
 Scores are more useful when they are visible. 0.4 adds **score push**: when Plumber runs in CI, it can publish the default branch's score to the hosted service at `score.getplumber.io` and hand you a self-updating **A-E badge** for your README. It is the only way to get an **official Plumber Score**.
 

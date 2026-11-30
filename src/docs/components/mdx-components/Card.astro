@@ -17,7 +17,7 @@ import { Icon } from "astro-icon/components";
 
 interface Props {
   title: string;
-  /** astro-icon name shown before the title, e.g. "tabler/brand-github" */
+  /** astro-icon name shown before the title, e.g. "social/github" */
   icon?: string;
   /** monospace chip shown at the right of the header, e.g. an env var name */
   badge?: string;
@@ -114,9 +114,11 @@ const {
 <style is:global>
   /* Figma env chip (Frame 38898): 22px tall, #8D9596 at 5% with a 25% stroke, 4px radius,
      the 18px pixel label in grey */
+  /* 8px by 4px with the stroke; the right padding gives back the pixel font's trailing
+     blank (--pixel-tail in global.css) so the letters sit centred */
   .docs-card__badge {
     flex: none;
-    padding: 3px 7px;
+    padding: 3px calc(7px - var(--pixel-tail)) 3px 7px;
     border: 1px solid var(--stroke-muted);
     border-radius: 4px;
     background-color: var(--fill-muted);

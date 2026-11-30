@@ -161,128 +161,126 @@ const pricingData: pricingTable = {
     <div class="mx-auto mt-12 grid w-full grid-cols-3 lg:grid-cols-4">
       <!-- pricing plan top info -->
       <div class="col-span-3 grid gap-3 md:grid-cols-3 lg:col-start-2 lg:gap-0">
-        {
-          pricingData.plans.map((plan, planIdx) => (
-            // pricing cards
-            <div
-              class="pricing-plan relative mx-auto h-full w-full max-w-sm overflow-hidden rounded-2xl lg:rounded-b-none"
-              class:list={[
-                {
-                  "from-primary-400 to-base-300 dark:from-primary-500 dark:to-base-600/60 bg-gradient-to-br to-40%":
-                    plan.featured === true,
-                },
-              ]}
-            >
-              <div class="relative h-full p-px lg:pb-0">
-                <div
-                  class="relative z-10 flex h-full flex-col overflow-hidden rounded-[calc(1rem-1px)] lg:rounded-b-none"
-                  class:list={[
-                    {
-                      "bg-primary-100 dark:bg-base-800": plan.featured === true,
-                    },
-                  ]}
-                >
-                  {plan.featured === true && (
-                    // inside card glow for featured
-                    <div
-                      class="bg-primary-300/40 dark:bg-primary-600/20 absolute top-0 left-0 -z-10 mx-auto aspect-square w-[80%] -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <div class="mx-auto flex h-full w-full max-w-[20rem] flex-col px-6 pb-6">
-                    <div class="flex w-full justify-between pt-6">
-                      <h3
-                        class:list={[
-                          "text-lg font-semibold",
-                          {
-                            "main-text-gradient": plan.featured === true,
-                          },
-                        ]}
-                      >
-                        {plan.name}
-                      </h3>
-                      {plan.featured === true && (
-                        // featured tag
-                        <div class="flex w-full items-center justify-end">
-                          <div class="bg-primary-600 text-base-100 flex gap-2 rounded-full px-3 py-1 text-sm">
-                            <p class="flex items-center whitespace-nowrap">Popular</p>
-                          </div>
+        {pricingData.plans.map((plan, planIdx) => (
+          // pricing cards
+          <div
+            class="pricing-plan relative mx-auto h-full w-full max-w-sm overflow-hidden rounded-2xl lg:rounded-b-none"
+            class:list={[
+              {
+                "from-primary-400 to-base-300 dark:from-primary-500 dark:to-base-600/60 bg-gradient-to-br to-40%":
+                  plan.featured === true,
+              },
+            ]}
+          >
+            <div class="relative h-full p-px lg:pb-0">
+              <div
+                class="relative z-10 flex h-full flex-col overflow-hidden rounded-[calc(1rem-1px)] lg:rounded-b-none"
+                class:list={[
+                  {
+                    "bg-primary-100 dark:bg-base-800": plan.featured === true,
+                  },
+                ]}
+              >
+                {plan.featured === true && (
+                  // inside card glow for featured
+                  <div
+                    class="bg-primary-300/40 dark:bg-primary-600/20 absolute top-0 left-0 -z-10 mx-auto aspect-square w-[80%] -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl"
+                    aria-hidden="true"
+                  />
+                )}
+                <div class="mx-auto flex h-full w-full max-w-[20rem] flex-col px-6 pb-6">
+                  <div class="flex w-full justify-between pt-6">
+                    <h3
+                      class:list={[
+                        "text-lg font-semibold",
+                        {
+                          "main-text-gradient": plan.featured === true,
+                        },
+                      ]}
+                    >
+                      {plan.name}
+                    </h3>
+                    {plan.featured === true && (
+                      // featured tag
+                      <div class="flex w-full items-center justify-end">
+                        <div class="bg-primary-600 text-base-100 flex gap-2 rounded-full px-3 py-1 text-sm">
+                          <p class="flex items-center whitespace-nowrap">Popular</p>
                         </div>
-                      )}
-                    </div>
-                    <div class="pt-3">
-                      <p class="opacity-90 dark:opacity-80">{plan.description}</p>
-                      <p class="mt-3 font-semibold">
-                        <div class="pricing-monthly">
-                          <span class="text-primary-600 dark:text-primary-400 text-5xl font-semibold">
-                            ${plan.price.monthly}
-                          </span>
-                          <span class="text-3xl">/mo</span>
-                          <br />
-                          <p class="mt-1 text-sm font-normal opacity-70">(paid monthly)</p>
-                        </div>
-                        <div class="pricing-yearly hidden">
-                          <span class="text-primary-600 dark:text-primary-400 text-5xl font-semibold">
-                            ${plan.price.yearly}
-                          </span>
-                          <span class="text-3xl">/mo</span>
-                          <br />
-                          <p class="mt-1 text-sm font-normal opacity-70">(paid yearly)</p>
-                        </div>
-                      </p>
-                    </div>
-                    <ul class="mt-6 flex w-full flex-col gap-2 lg:sr-only">
-                      {pricingData.featureTable.map((featureGroup) =>
-                        // features inside cards for mobile views
-                        featureGroup.features.map(
-                          (featureRow) =>
-                            featureRow.plans[planIdx] !== false && (
-                              <li
-                                class:list={[
-                                  "flex items-start",
+                      </div>
+                    )}
+                  </div>
+                  <div class="pt-3">
+                    <p class="opacity-90 dark:opacity-80">{plan.description}</p>
+                    <p class="mt-3 font-semibold">
+                      <div class="pricing-monthly">
+                        <span class="text-primary-600 dark:text-primary-400 text-5xl font-semibold">
+                          ${plan.price.monthly}
+                        </span>
+                        <span class="text-3xl">/mo</span>
+                        <br />
+                        <p class="mt-1 text-sm font-normal opacity-70">(paid monthly)</p>
+                      </div>
+                      <div class="pricing-yearly hidden">
+                        <span class="text-primary-600 dark:text-primary-400 text-5xl font-semibold">
+                          ${plan.price.yearly}
+                        </span>
+                        <span class="text-3xl">/mo</span>
+                        <br />
+                        <p class="mt-1 text-sm font-normal opacity-70">(paid yearly)</p>
+                      </div>
+                    </p>
+                  </div>
+                  <ul class="mt-6 flex w-full flex-col gap-2 lg:sr-only">
+                    {pricingData.featureTable.map((featureGroup) =>
+                      // features inside cards for mobile views
+                      featureGroup.features.map(
+                        (featureRow) =>
+                          featureRow.plans[planIdx] !== false && (
+                            <li
+                              class:list={[
+                                "flex items-start",
+                                {
+                                  "opacity-90": plan.featured !== true,
+                                },
+                              ]}
+                            >
+                              <Icon
+                                name="pixel/check"
+                                class="text-primary-600 dark:text-primary-400 mt-0.5 h-5 w-5 shrink-0"
+                                aria-hidden="true"
+                              />
+                              <span class="ml-2 inline">
+                                {featureRow.feature}
+                                <span>
                                   {
-                                    "opacity-90": plan.featured !== true,
-                                  },
-                                ]}
-                              >
-                                <Icon
-                                  name="tabler/check"
-                                  class="text-primary-600 dark:text-primary-400 mt-0.5 h-5 w-5 shrink-0"
-                                  aria-hidden="true"
-                                />
-                                <span class="ml-2 inline">
-                                  {featureRow.feature}
-                                  <span>
-                                    {
-                                      // if the feature row has a string, show it
-                                      typeof featureRow.plans[planIdx] === "string" && (
-                                        <span class="text-base-700 dark:text-base-300 ml-1 text-sm">
-                                          ({featureRow.plans[planIdx]})
-                                        </span>
-                                      )
-                                    }
-                                  </span>
+                                    // if the feature row has a string, show it
+                                    typeof featureRow.plans[planIdx] === "string" && (
+                                      <span class="text-base-700 dark:text-base-300 ml-1 text-sm">
+                                        ({featureRow.plans[planIdx]})
+                                      </span>
+                                    )
+                                  }
                                 </span>
-                              </li>
-                            ),
-                        ),
-                      )}
-                    </ul>
-                    <div class="mt-auto">
-                      <Button
-                        variant={plan.featured === true ? "primary" : "outline"}
-                        href={"/signup"}
-                        class="mt-6"
-                      >
-                        Get Started
-                      </Button>
-                    </div>
+                              </span>
+                            </li>
+                          ),
+                      ),
+                    )}
+                  </ul>
+                  <div class="mt-auto">
+                    <Button
+                      variant={plan.featured === true ? "primary" : "outline"}
+                      href={"/signup"}
+                      class="mt-6"
+                    >
+                      Get Started
+                    </Button>
                   </div>
                 </div>
               </div>
             </div>
-          ))
-        }
+          </div>
+        ))}
       </div>
 
       <!-- feature rows for desktop -->
@@ -338,7 +336,7 @@ const pricingData: pricingTable = {
                           />
                         ) : (
                           <Icon
-                            name="tabler/check"
+                            name="pixel/check"
                             class={`text-primary-600 dark:text-primary-400 h-5 w-5 shrink-0 ${
                               pricingData.plans[planIdx].featured === true
                                 ? ""

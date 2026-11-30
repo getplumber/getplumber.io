@@ -1,6 +1,6 @@
 ---
-import X from "@tabler/icons/outline/x.svg";
 import type { HTMLAttributes } from "astro/types";
+import { Icon } from "astro-icon/components";
 
 type Props = HTMLAttributes<"dialog"> & {
   /**
@@ -23,8 +23,7 @@ const { class: className, animationDuration = 200, ...rest } = Astro.props;
   style={{
     animationDuration: `${animationDuration}ms`,
   }}
->
-</div>
+></div>
 
 <dialog
   class:list={[
@@ -52,6 +51,6 @@ const { class: className, animationDuration = 200, ...rest } = Astro.props;
     data-dialog-close
     aria-label="Close dialog"
   >
-    <X class="size-6" />
+    <Icon name="pixel/close" class="size-6" />
   </button>
 </dialog>

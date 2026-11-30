@@ -1,7 +1,7 @@
 ---
 /**
- * Navbar light/dark switch, next to the GitHub icon. The icon is a placeholder (Tabler sun and
- * moon) until the designer's pixel icon lands: it shows the theme a click switches to, chosen
+ * Navbar light/dark switch, next to the GitHub icon, with the pixel sun and moon of the Figma
+ * icon library (Pixel_Icons, node 2849:62679). It shows the theme a click switches to, chosen
  * in CSS from the html "dark" class, so it is right from the first paint. A click flips the
  * class and saves the choice under "theme" (read by ThemeScript.astro).
  */
@@ -23,8 +23,8 @@ const { class: className } = Astro.props;
   aria-label="Switch between light and dark theme"
   data-theme-toggle
 >
-  <Icon name="tabler/sun" class="theme-toggle__icon theme-toggle__icon--light size-6" />
-  <Icon name="tabler/moon-stars" class="theme-toggle__icon theme-toggle__icon--dark size-6" />
+  <Icon name="pixel/sun" class="theme-toggle__icon theme-toggle__icon--light size-6" />
+  <Icon name="pixel/moon" class="theme-toggle__icon theme-toggle__icon--dark size-6" />
 </button>
 
 <style>

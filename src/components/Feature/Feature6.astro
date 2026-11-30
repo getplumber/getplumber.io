@@ -28,15 +28,9 @@ import { Icon } from "astro-icon/components";
         id="feature6__play-button"
       >
         <!-- image bg glows -->
-        <div
-          class="bg-primary-600/70 absolute top-0 right-0 -z-10 mx-auto aspect-square w-[40%] transform-gpu blur-3xl"
-        >
-        </div>
+        <div class="bg-primary-600/70 absolute top-0 right-0 -z-10 mx-auto aspect-square w-[40%] transform-gpu blur-3xl"></div>
 
-        <div
-          class="bg-primary-600/70 absolute bottom-0 left-0 -z-10 mx-auto aspect-square w-[40%] transform-gpu blur-3xl"
-        >
-        </div>
+        <div class="bg-primary-600/70 absolute bottom-0 left-0 -z-10 mx-auto aspect-square w-[40%] transform-gpu blur-3xl"></div>
 
         <Image
           src={videoPlaceholder}
@@ -46,19 +40,12 @@ import { Icon } from "astro-icon/components";
           class="relative z-10 rounded-2xl p-1 md:rounded-xl md:p-2"
         />
 
-        <div
-          class="group absolute top-0 left-0 m-auto flex h-full w-full items-center justify-center"
-        >
+        <div class="group absolute top-0 left-0 m-auto flex h-full w-full items-center justify-center">
           <div class="relative m-auto aspect-square h-[20%] max-h-20">
             <!-- background glow of play button -->
-            <div
-              class="bg-primary-600/70 absolute z-10 h-full w-full rounded-full blur-sm group-hover:animate-ping motion-safe:animate-ping md:animate-none"
-            >
-            </div>
+            <div class="bg-primary-600/70 absolute z-10 h-full w-full rounded-full blur-sm group-hover:animate-ping motion-safe:animate-ping md:animate-none"></div>
             <!-- play button -->
-            <div
-              class="group border-primary-500 bg-base-800 group-hover:border-primary-500/70 relative z-20 h-full w-full rounded-full border-2 p-1 transition sm:p-2"
-            >
+            <div class="group border-primary-500 bg-base-800 group-hover:border-primary-500/70 relative z-20 h-full w-full rounded-full border-2 p-1 transition sm:p-2">
               <Icon
                 name="tabler/player-play"
                 class="text-base-300 m-auto aspect-square h-full w-full"
@@ -76,8 +63,7 @@ import { Icon } from "astro-icon/components";
           <button
             id="feature6__backdrop-button"
             class="bg-base-900/70 absolute inset-0 z-30 h-full w-full transition-all"
-          >
-          </button>
+          ></button>
 
           <!-- Video -->
           <div class="site-container relative m-auto h-fit w-fit max-w-[1000px] p-3 sm:p-6">
@@ -100,7 +86,7 @@ import { Icon } from "astro-icon/components";
               class="group border-base-300 hover:border-primary-400 absolute top-0 right-0 z-30 h-7 w-7 rounded-full border-2 transition-all"
             >
               <Icon
-                name="tabler/x"
+                name="pixel/close"
                 class="text-base-300 group-hover:text-primary-400 m-auto aspect-square h-full max-h-14 w-full transition"
                 aria-hidden="true"
               />

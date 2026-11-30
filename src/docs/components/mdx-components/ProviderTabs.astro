@@ -23,12 +23,12 @@ interface Props {
 const { defaultProvider = "gitlab", includeAll = false } = Astro.props;
 
 const providers: { id: ProviderTabId; label: string; icon: string }[] = [
-  { id: "gitlab", label: "GitLab", icon: "tabler/brand-gitlab" },
-  { id: "github", label: "GitHub", icon: "tabler/brand-github" },
+  { id: "gitlab", label: "GitLab", icon: "social/gitlab" },
+  { id: "github", label: "GitHub", icon: "social/github" },
 ];
 
 if (includeAll) {
-  providers.unshift({ id: "all", label: "All", icon: "tabler/layout-grid" });
+  providers.unshift({ id: "all", label: "All", icon: "pixel/grid" });
 }
 
 const tabClass =
@@ -45,19 +45,17 @@ const tabClass =
     CI/CD provider
   </p>
   <div class="flex flex-wrap gap-2" role="tablist" aria-label="CI/CD provider">
-    {
-      providers.map((p) => (
-        <button
-          type="button"
-          role="tab"
-          data-provider-tab={p.id}
-          aria-selected={p.id === defaultProvider ? "true" : "false"}
-          class={tabClass}
-        >
-          <Icon name={p.icon} size="20px" aria-hidden="true" />
-          <span>{p.label}</span>
-        </button>
-      ))
-    }
+    {providers.map((p) => (
+      <button
+        type="button"
+        role="tab"
+        data-provider-tab={p.id}
+        aria-selected={p.id === defaultProvider ? "true" : "false"}
+        class={tabClass}
+      >
+        <Icon name={p.icon} size="24px" aria-hidden="true" />
+        <span>{p.label}</span>
+      </button>
+    ))}
   </div>
 </div>

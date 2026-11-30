@@ -48,10 +48,11 @@ if (!docsMenuExists) {
     disabled
     class="primary-focus relative my-auto flex h-10 w-10 items-center justify-center rounded-md"
   >
-    <!-- hamburger icon to open menu -->
+    <!-- hamburger icon to open menu: the pixel menu at 36px (3px per pixel, still sharp), so its
+         bars span about as much as the 24px theme toggle beside it -->
     <Icon
-      name="tabler/menu-2"
-      class="absolute inline-block h-8 w-8 transition-all"
+      name="pixel/menu"
+      class="absolute inline-block h-9 w-9 transition-all"
       aria-label="open navigation menu"
     />
   </button>
@@ -80,8 +81,8 @@ if (!docsMenuExists) {
         >
           <!-- "X" icon to close menu -->
           <Icon
-            name="tabler/x"
-            class="absolute inline-block h-8 w-8 transition-all"
+            name="pixel/close"
+            class="absolute inline-block h-9 w-9 transition-all"
             aria-label="close navigation menu"
           />
         </button>

@@ -26,7 +26,7 @@ const docsSiteData: DocsSiteData = {
     {
       social: "GitHub",
       link: "https://github.com/getplumber",
-      icon: "tabler/brand-github",
+      icon: "social/github",
     },
   ],
   // default image for Open Graph / Twitter card (big link preview)

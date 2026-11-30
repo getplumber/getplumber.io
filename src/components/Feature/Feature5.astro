@@ -24,7 +24,7 @@ const featureData: FeatureCardData[] = [
     text: `Businesses`,
   },
   {
-    icon: "tabler/cloud",
+    icon: "pixel/cloud",
     title: "200 TB",
     text: `Data saved`,
   },
@@ -64,18 +64,16 @@ const featureData: FeatureCardData[] = [
     </div>
 
     <div id="feature5cards" class="xs:grid-cols-2 mt-8 grid gap-6 md:mt-16 md:grid-cols-4">
-      {
-        featureData.map((feature, idx) => (
-          <FeatureCard
-            title={feature.title}
-            text={feature.text}
-            icon={feature.icon}
-            data-mos="fade-up"
-            data-mos-delay={`${idx * 0.25 + 0.2}`}
-            data-mos-anchor="#feature5cards"
-          />
-        ))
-      }
+      {featureData.map((feature, idx) => (
+        <FeatureCard
+          title={feature.title}
+          text={feature.text}
+          icon={feature.icon}
+          data-mos="fade-up"
+          data-mos-delay={`${idx * 0.25 + 0.2}`}
+          data-mos-anchor="#feature5cards"
+        />
+      ))}
     </div>
   </div>
 </section>

@@ -29,12 +29,12 @@ const featureData: FeatureData[] = [
             rerum, reiciendis quisquam cum sunt.`,
   },
   {
-    icon: "tabler/cloud",
+    icon: "pixel/cloud",
     title: "Synced to the cloud",
     text: `Your data is accessible from everywhere, syncing across all your devices.`,
   },
   {
-    icon: "tabler/layout-grid",
+    icon: "pixel/grid",
     title: "Your business intelligence, simplified",
     text: `Lorem ipsum dolor sit amet consectetur adipisicing elit. Fugit totam delectus
             rerum.`,
@@ -56,18 +56,16 @@ const featureData: FeatureData[] = [
 <section id="feature1" class="my-12 md:my-24">
   <div class="site-container">
     <div class="grid gap-6 sm:grid-cols-2 md:py-8 lg:grid-cols-3">
-      {
-        featureData.map((feature, idx) => (
-          <FeatureCard
-            title={feature.title}
-            text={feature.text}
-            icon={feature.icon}
-            data-mos="fade-up"
-            data-mos-delay={0.15 * idx}
-            data-mos-anchor="#feature1"
-          />
-        ))
-      }
+      {featureData.map((feature, idx) => (
+        <FeatureCard
+          title={feature.title}
+          text={feature.text}
+          icon={feature.icon}
+          data-mos="fade-up"
+          data-mos-delay={0.15 * idx}
+          data-mos-anchor="#feature1"
+        />
+      ))}
     </div>
   </div>
 </section>
