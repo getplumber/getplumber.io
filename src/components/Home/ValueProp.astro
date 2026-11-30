@@ -12,7 +12,8 @@
  * sit on the 4 x 4 accent dashed stroke (review of 2026-11-25). Sections sit 280px apart
  * (section-y), 160px on phones. Phones (Figma 360): 140% line height on the statement, 112px to the
  * 247px button, the "run it yourself" line as wide as the button, 112px to the overview;
- * below lg the overview row has no side padding.
+ * Overview row (review of 2026-12-01, HOME-White): the 22px title 32px under and over its
+ * strokes, flush with the container, the stats 100px below it from lg.
  */
 import Button from "@components/Button/Button.astro";
 import { valueProp } from "@config/en/homeData.json";
@@ -38,7 +39,7 @@ import { Icon } from "astro-icon/components";
           {valueProp.cta.text}
         </Button>
         <p class="body-sm text-muted-foreground flex w-[247px] items-center justify-between gap-2 lg:w-auto lg:gap-6">
-          <span>{valueProp.altLabel}</span>
+          <span class="alt-label">{valueProp.altLabel}</span>
           <a
             href={valueProp.altLink.link}
             class="scan-link text-accent-text primary-focus inline-flex items-center gap-2"
@@ -57,16 +58,16 @@ import { Icon } from "astro-icon/components";
 
     <details class="coverage mt-[112px]" open>
       <summary
-        class="primary-focus text-muted-foreground hover:text-foreground flex cursor-pointer list-none items-center justify-between gap-6 px-0 py-6 transition-colors duration-300 lg:px-6"
+        class="primary-focus text-muted-foreground hover:text-foreground flex cursor-pointer list-none items-center justify-between gap-6 py-8 transition-colors duration-300"
         data-hover-reveal
       >
-        <span class="body-lg">{valueProp.overviewTitle}</span>
+        <span class="text-[1.375rem] leading-[1.5]">{valueProp.overviewTitle}</span>
         <Icon name="pixel/chevron-lg" class="coverage__toggle chevron-lg" aria-hidden="true" />
       </summary>
       <ul
-        class="coverage__stats dash-accent max-md:dash-l mt-9 grid gap-y-8 md:grid-cols-3 md:gap-y-0"
+        class="coverage__stats dash-accent max-md:dash-l mt-9 grid lg:mt-[100px] gap-y-8 md:grid-cols-3 md:gap-y-0"
         data-reveal-stagger
-        style="--reveal-step: 1100ms;"
+        style="--reveal-step: 400ms;"
       >
         {valueProp.stats.map((stat, i) => (
           <li
@@ -124,9 +125,9 @@ import { Icon } from "astro-icon/components";
   }
   .coverage__stats.is-visible .coverage__dot {
     top: var(--dot-top);
-    transition: top 1100ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    transition: top 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
     transition-delay: calc(
-      var(--reveal-base, 0ms) + var(--reveal-step, 280ms) * var(--i, 0) + 200ms
+      var(--reveal-base, 0ms) + var(--reveal-step, 150ms) * var(--i, 0) + 100ms
     );
   }
   :root:not(.reveal-ready) .coverage__dot {
@@ -178,8 +179,15 @@ import { Icon } from "astro-icon/components";
     padding-bottom: 10px;
     line-height: 1.4;
   }
+  /* "Or run it yourself:" sits like the link label (HOME-White: both cap-trimmed over 10px)
+     so the two share a baseline */
+  .alt-label,
   .scan-link__label {
     text-box: trim-both cap alphabetic;
+  }
+  .alt-label {
+    padding-bottom: 10px;
+    line-height: 1.4;
   }
   .scan-link::after {
     content: "";

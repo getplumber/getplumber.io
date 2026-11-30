@@ -56,14 +56,13 @@ import { aboutHero as data } from "@config/en/aboutData.json";
   <ul
     class="about-numbers stroke-tint mt-16 grid border-y md:grid-cols-3 lg:mt-[124px]"
     data-reveal-stagger
-    style="--reveal-step: 350ms;"
   >
     {data.numbers.map((item) => (
       <li class="about-numbers__cell stroke-muted flex flex-col gap-4 px-8 py-[39px]">
         <span class="h2 text-foreground" data-count-up>
           {item.value}
         </span>
-        <span class="pixel-24 text-muted-foreground">{item.label}</span>
+        <span class="pixel-24 text-label-foreground">{item.label}</span>
       </li>
     ))}
   </ul>

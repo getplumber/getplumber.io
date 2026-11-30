@@ -4,7 +4,8 @@
  * in the file on 2026-11-17). It replaces the black footer of 2026-10-27 on every page.
  *
  * A 180px band of 60px pixels (3 rows of 24, the vector in footer-pixel-band.svg) leads from
- * the page background into the accent-blue block; the band scales with the page width so the
+ * the page background into the accent-blue block (light theme: white page, or dark where the
+ * page ends on a dark section, as in the Figma "-White" frames); the band scales with the page width so the
  * squares stay square. Inside the block (re-measured on 2026-11-18, every value from the
  * Blog-Black and About us exports): content starts 124px from the top of the block, the
  * content-width link columns 66px apart on the left (a two-column grid below lg), the title
@@ -22,15 +23,29 @@ import FooterLink from "@components/Footer/FooterLink.astro";
 import { footerColumns, footerSocials } from "@config/en/homeData.json";
 import { Icon } from "astro-icon/components";
 
+interface Props {
+  /** keep the lead-in above the teal block dark in the light theme (pages that end on a
+     dark section: Home, About us) */
+  dark?: boolean;
+}
+
+const { dark = false } = Astro.props;
 const year = new Date().getFullYear();
 const isDocs = Astro.url.pathname.startsWith("/docs");
+// Blog-White draws the blog footer black in the light theme (the dark theme keeps teal)
+const isBlog = Astro.url.pathname.startsWith("/blog");
 ---
 
-<footer class="site-footer bg-background pt-16 lg:pt-[184px]">
+<footer
+  class:list={[
+    "site-footer bg-background pt-16 lg:pt-[184px]",
+    { dark, "site-footer--ink": isBlog },
+  ]}
+>
   {/* pixel transition from the page background into the teal block */}
-  <PixelBand class="text-primary-500 -mb-px block h-auto w-full" aria-hidden="true" />
+  <PixelBand class="site-footer__band -mb-px block h-auto w-full" aria-hidden="true" />
 
-  <div class="site-footer__block bg-primary-500 text-base-950 border-t">
+  <div class="site-footer__block border-t">
     <div
       class:list={[
         isDocs ? "docs-site-container" : "home-container",
@@ -133,7 +148,7 @@ const isDocs = Astro.url.pathname.startsWith("/docs");
           </a>
         </p>
         <Wordmark
-          class="text-base-950 ml-auto block h-[clamp(2.5rem,8.9vw,8rem)] w-auto lg:h-[140.61px]"
+          class="site-footer__wordmark ml-auto block h-[clamp(2.5rem,8.9vw,8rem)] w-auto lg:h-[140.61px]"
           aria-hidden="true"
         />
       </div>
@@ -143,9 +158,17 @@ const isDocs = Astro.url.pathname.startsWith("/docs");
 
 <style is:global>
   /* Figma near-black on the accent block: titles and the wordmark solid, links at 90% */
+  .site-footer__band {
+    color: var(--color-primary-500);
+  }
   .site-footer__block {
     --footer-ink: #161818;
     border-color: var(--color-tint-25);
+    background-color: var(--color-primary-500);
+    color: var(--color-base-950);
+  }
+  .site-footer__wordmark {
+    color: var(--color-base-950);
   }
   .site-footer .footer-title,
   .site-footer .footer-legal {
@@ -202,5 +225,48 @@ const isDocs = Astro.url.pathname.startsWith("/docs");
   /* pixel icons on the band must never blur */
   .site-footer svg {
     shape-rendering: crispEdges;
+  }
+
+  /* light theme, blog pages (Figma Blog-White): a black block and black band squares, #F2F3F3
+     titles, field text, socials and wordmark, #8D9596 links, a #5C6262 field stroke and a
+     #5C6262 75% rule on top */
+  :root:not(.dark) .site-footer--ink .site-footer__band {
+    color: var(--color-base-950);
+  }
+  :root:not(.dark) .site-footer--ink .site-footer__block {
+    background-color: var(--color-base-950);
+    border-color: rgb(92 98 98 / 0.75);
+    color: var(--color-base-50);
+  }
+  :root:not(.dark) .site-footer--ink :is(.footer-title, .site-footer__wordmark) {
+    color: var(--color-base-50);
+  }
+  :root:not(.dark) .site-footer--ink [aria-label="Social links"] a {
+    color: var(--color-base-50);
+  }
+  /* the legal row at 75 percent, like the near-black row of the teal footer (the file draws
+     it #0C0C0C, which would not show on the black block) */
+  :root:not(.dark) .site-footer--ink .footer-legal {
+    color: rgb(242 243 243 / 0.75);
+  }
+  :root:not(.dark) .site-footer--ink :is(.footer-link, .footer-muted, .newsletter__submit) {
+    color: var(--color-base-400);
+  }
+  :root:not(.dark) .site-footer--ink :is(.footer-link:hover, .footer-legal a:hover) {
+    color: var(--color-base-50);
+  }
+  :root:not(.dark) .site-footer--ink .footer-input {
+    border-color: var(--color-base-600);
+    color: var(--color-base-50);
+  }
+  :root:not(.dark) .site-footer--ink .footer-input::placeholder {
+    color: var(--color-base-50);
+  }
+  :root:not(.dark) .site-footer--ink .footer-focus:focus-visible {
+    outline-color: var(--color-base-50);
+  }
+  :root:not(.dark) .site-footer--ink .footer-input:focus {
+    border-color: var(--color-base-50);
+    box-shadow: inset 0 0 0 1px var(--color-base-50);
   }
 </style>

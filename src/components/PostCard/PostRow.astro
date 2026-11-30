@@ -1,8 +1,9 @@
 ---
 /**
  * Blog list row (Figma Blog-Black, component "Component 150", 1320 x 142, re-measured on
- * 2026-11-18): 32px by 24px padding and its own 1px #5C6262 25% rule on top and bottom (so
- * two rules meet between rows, as in the file). On the left an 847px column with the title
+ * 2026-11-18): 32px by 24px padding and a 1px rule (#6D6D6D 35% in light, #5C6262 25% in
+ * dark) under each row; the list carries the rule above the first one, so rows share a
+ * single 1px rule (review of 2026-12-01: two rules met and read as 2px). On the left an 847px column with the title
  * (Inter 20/150 in the Figma grey) and, 16px under it, the 14/140 description on 736px whose
  * text box is trimmed to cap height and baseline like the Figma text (text-box); 24px to its
  * right the 202px category column, and the 113px date column right-aligned at the end. The
@@ -30,7 +31,7 @@ const currLocale = getLocaleFromUrl(Astro.url);
 <a
   href={`/blog/${post.id}`}
   class:list={[
-    "post-row group grid gap-y-4 border-y px-4 py-6 no-underline md:grid-cols-[minmax(0,847px)_226px_minmax(0,1fr)_113px] md:px-6 md:py-8",
+    "post-row group grid gap-y-4 border-b px-4 py-6 no-underline md:grid-cols-[minmax(0,847px)_226px_minmax(0,1fr)_113px] md:px-6 md:py-8",
     className,
   ]}
   data-pagefind-ignore
@@ -104,12 +105,15 @@ const currLocale = getLocaleFromUrl(Astro.url);
     transition:
       background-color 250ms ease,
       border-color 250ms ease,
+      box-shadow 250ms ease,
       color 250ms ease;
   }
+  /* the hovered row also covers the shared rule above it with the accent */
   .post-row:hover,
   .post-row:focus-visible {
     background-color: var(--color-primary-500);
     border-color: var(--color-primary-500);
+    box-shadow: 0 -1px 0 var(--color-primary-500);
     outline: none;
   }
   .post-row:hover .post-row__title,

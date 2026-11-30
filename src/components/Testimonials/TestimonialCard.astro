@@ -1,6 +1,7 @@
 ---
 /**
- * Testimonial card from the Figma home page (424 x 300, tinted, 15px radius):
+ * Testimonial card from the Figma home page (424 x 300, 8px radius): the card fill, transparent
+ * at rest and #6D6D6D 5% hovered in the light theme, tint 5 then 10% in the dark one;
  * quote prefixed with ">>" at the top, author row pinned to the bottom.
  * Review of 2026-10-27: the quote is clamped to five lines and the card expands on click;
  * a visually hidden button inside carries the keyboard and screen-reader affordance. Only
@@ -19,7 +20,7 @@ const { avatar, name, title, testimonial, class: className } = Astro.props;
 
 <figure
   class:list={[
-    "testimonial stroke-tint rounded-r8 bg-tint-5 hover:bg-tint-10 relative flex h-full min-h-[300px] cursor-pointer flex-col justify-between gap-8 border p-8 transition-colors duration-400",
+    "testimonial card-tint card-tint-hover rounded-r8 relative flex h-full min-h-[300px] cursor-pointer flex-col justify-between gap-8 border p-8 transition-colors duration-400",
     className,
   ]}
   data-testimonial
@@ -74,7 +75,7 @@ const { avatar, name, title, testimonial, class: className } = Astro.props;
   /* tablets and phones: the card shows its hover state while it is in view */
   @media (hover: none), (max-width: 1023px) {
     .testimonial.is-in-view {
-      background-color: var(--color-tint-10);
+      background-color: var(--card-fill-hover);
     }
     .testimonial.is-in-view .testimonial__quote {
       color: var(--foreground);

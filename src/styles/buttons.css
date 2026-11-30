@@ -43,7 +43,8 @@
 
 .button--secondary,
 .button--secondary-trailing {
-  @apply text-foreground border-base-400 border bg-transparent;
+  @apply text-foreground border bg-transparent;
+  border-color: var(--button-stroke);
 }
 .button--secondary:hover,
 .button--secondary-trailing:hover {

@@ -60,7 +60,8 @@ export const aboutStory = {
 
 export const aboutBeliefs = {
   eyebrow: "What we believe",
-  title: "The most powerful system in your company is the one nobody watches.",
+  title: "The most powerful system in your company",
+  titleAccent: "is the one nobody watches.",
   text: "Your pipeline has more access than most engineers. It reaches your code, your secrets and your production environment, and it runs without anyone looking. When attackers get in through it, it still turns green. So we build Plumber on three rules.",
   rules: [
     {

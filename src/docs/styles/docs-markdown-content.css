@@ -17,7 +17,7 @@
     :not(pre *, .docs-aside *, details *, blockquote *, span, a, h1, h2, h3, h4, h5, h6):not(
       :where(.not-content, .not-content *)
     ) {
-    @apply text-muted-foreground;
+    @apply text-label-foreground;
   }
 
   /* allow words to wrap (usually for long code elements or links) */
@@ -126,7 +126,7 @@
   /* blockquotes */
   .docs-markdown-content blockquote:not(:where(.not-content, .not-content *)) {
     @apply border-l pl-4;
-    border-color: var(--color-base-400);
+    border-color: var(--muted-foreground);
   }
 
   /* images, videos, etc */
@@ -170,7 +170,7 @@
     top: 0.6em;
     width: 6px;
     height: 6px;
-    background-color: var(--color-base-400);
+    background-color: var(--muted-foreground);
   }
   .docs-markdown-content ol:not(:where(.docs-steps *, .not-content, .not-content *)) {
     @apply ml-6 list-decimal;

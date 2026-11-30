@@ -21,7 +21,7 @@
     font-weight: 400;
     line-height: 1.4;
     letter-spacing: 0;
-    color: var(--muted-foreground);
+    color: var(--label-foreground);
   }
   .frame.is-terminal .header::before {
     display: none;
@@ -81,7 +81,7 @@
     border: 1px solid var(--color-tint-25);
     border-radius: 6px;
     background: transparent;
-    color: var(--muted-foreground);
+    color: var(--label-foreground);
     opacity: 1;
     transition:
       color 150ms ease,
