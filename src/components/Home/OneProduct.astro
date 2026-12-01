@@ -27,7 +27,7 @@ import SectionHeading from "./SectionHeading.astro";
     <div class="grid gap-16 lg:grid-cols-2 lg:gap-8">
       {oneProduct.columns.map((column, i) => (
         <div class="path dash-l group flex flex-col gap-16 pl-6 lg:pl-10" data-hover-reveal>
-          <span class="path__number eyebrow text-base-600 group-hover:text-foreground normal-case transition-colors duration-400">
+          <span class="path__number eyebrow text-dim-foreground group-hover:text-primary-500 dark:group-hover:text-foreground normal-case transition-colors duration-400">
             {column.number}
           </span>
           <div class="flex flex-1 flex-col gap-4">
@@ -36,11 +36,11 @@ import SectionHeading from "./SectionHeading.astro";
             </h3>
             <div class="flex flex-1 flex-col justify-between gap-16">
               <div class="flex flex-col gap-8">
-                <p class="path__text text-base-500 dark:text-base-600 group-hover:text-muted-foreground max-w-[608px] text-base leading-[1.4] transition-colors duration-400">
+                <p class="path__text text-dim-foreground group-hover:text-muted-foreground max-w-[608px] text-base leading-[1.4] transition-colors duration-400">
                   {column.text}
                 </p>
                 {column.quote && (
-                  <blockquote class="path__quote text-muted-foreground group-hover:text-foreground border-base-400 group-hover:border-primary-500 max-w-[608px] border-l pl-4 text-base leading-[1.4] transition-colors duration-400">
+                  <blockquote class="path__quote text-muted-foreground group-hover:text-foreground border-muted-foreground dark:border-base-400 group-hover:border-foreground dark:group-hover:border-primary-500 max-w-[608px] border-l pl-4 text-base leading-[1.4] transition-colors duration-400">
                     {column.quote}
                   </blockquote>
                 )}
@@ -85,6 +85,7 @@ import SectionHeading from "./SectionHeading.astro";
      label on the accent fill while hovered themselves */
   .path :global(.path__cta) {
     color: var(--muted-foreground);
+    border-color: var(--muted-foreground);
   }
   .path:hover :global(.path__cta) {
     color: var(--foreground);
@@ -107,7 +108,14 @@ import SectionHeading from "./SectionHeading.astro";
       color: var(--muted-foreground);
     }
     .path.is-in-view .path__quote {
+      border-color: var(--foreground);
+    }
+    :root.dark .path.is-in-view .path__quote {
       border-color: var(--color-primary-500);
+    }
+    /* light theme (HOME-White): accent number, foreground quote rule */
+    :root:not(.dark) .path.is-in-view .path__number {
+      color: var(--color-primary-500);
     }
   }
 </style>

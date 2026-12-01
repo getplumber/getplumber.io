@@ -1,7 +1,10 @@
 ---
 /**
- * Sidebar menu row (Figma Component_Menu-Smaller): 42px row with a 6px square marker
- * that lights up teal on the current page, a tint background on hover and current.
+ * Sidebar menu row (Figma Component_Menu-Smaller): 42px row, 6px radius (the menu rows are
+ * the one place under the 8px site radius), with a 6px square marker. The current page has
+ * the teal marker, the tint background and Medium text; a hovered row shows the marker in
+ * the text colour (black in light, white in dark) and, in light, a lighter 4% background
+ * (review of 2026-12-01).
  * Indented rows (Figma Component 134) hang from a tint stroke instead.
  */
 import type { ComponentProps } from "astro/types";
@@ -23,7 +26,7 @@ interface Props {
   text: string;
   indent?: boolean;
   badge?: ComponentProps<typeof Badge>;
-  /** Optional astro-icon name rendered before the label (e.g. `tabler/brand-github`). */
+  /** Optional astro-icon name rendered before the label (e.g. `social/github`). */
   icon?: string;
   /** When true, also active for paths under this link (e.g. issue detail pages under the Issues index). */
   highlightDescendants?: boolean;
@@ -64,18 +67,27 @@ const currentPath =
     align-items: center;
     gap: 1rem;
     padding: 0.625rem 1rem;
-    border-radius: 10px;
+    border-radius: 6px;
     font-size: 0.875rem;
     line-height: 1.4;
-    color: var(--muted-foreground);
+    color: var(--label-foreground);
     transition:
       background-color 150ms ease,
       color 150ms ease;
   }
   .sidebar-link:hover,
   .sidebar-link--current {
-    background-color: var(--color-tint-25);
+    background-color: var(--fill-selected);
     color: var(--foreground);
+  }
+  .sidebar-link--current {
+    font-weight: 500;
+  }
+  :root:not(.dark) .sidebar-link:not(.sidebar-link--current):hover {
+    background-color: rgba(109, 109, 109, 0.04);
+  }
+  .sidebar-link:hover .sidebar-link__marker {
+    background-color: var(--foreground);
   }
   .sidebar-link__marker {
     width: 6px;
@@ -83,7 +95,8 @@ const currentPath =
     flex: none;
     background-color: transparent;
   }
-  .sidebar-link--current .sidebar-link__marker {
+  .sidebar-link--current .sidebar-link__marker,
+  .sidebar-link--current:hover .sidebar-link__marker {
     background-color: var(--color-primary-500);
   }
 

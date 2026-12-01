@@ -17,11 +17,11 @@ const icon = (() => {
       // pixel shield from the Docs_Getting-Started_OK frame (review of 2026-11-17)
       return "pixel/shield-warning";
     case "caution":
-      return "tabler/alert-triangle";
+      return "pixel/warning-diamond";
     case "danger":
-      return "tabler/flame";
+      return "pixel/fire";
     case "info":
-      return "tabler/info-circle";
+      return "pixel/circle-info";
   }
 })();
 
@@ -88,22 +88,27 @@ if (!icon) {
   @import "@/styles/tailwind-theme.css" theme(reference);
 
   /* Figma Message: accent at 5% with a 25% stroke, 16px padding, 8px between the 24px pixel
-     shield and the 16/140 Medium #D5D9D9 text (box trimmed to the caps), code in accent */
+     shield and the 16/140 Medium #D5D9D9 text (box trimmed to the caps), code in accent with
+     no chip (it outranks the tint chip of .docs-aside code below).
+     Light theme (Docs_White): accent at 12% with a 50% stroke, #2F2F2F text */
   .docs-message {
-    border-color: rgb(9 195 195 / 0.25);
-    background-color: rgb(9 195 195 / 0.05);
+    border-color: var(--note-stroke);
+    background-color: var(--note-fill);
   }
   .docs-message__text {
-    color: #d5d9d9;
+    color: #2f2f2f;
     font-size: 1rem;
     line-height: 22px;
     font-weight: 500;
+  }
+  :root.dark .docs-message__text {
+    color: #d5d9d9;
   }
   .docs-message__text > p {
     margin: 0;
     text-box: trim-both cap alphabetic;
   }
-  .docs-message__text code {
+  .docs-message .docs-message__text code {
     padding: 0;
     border: 0;
     background: none;

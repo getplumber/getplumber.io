@@ -1,5 +1,5 @@
 ---
-import Link from "@tabler/icons/outline/link.svg";
+import { Icon } from "astro-icon/components";
 
 import { getLocaleFromUrl } from "@/docs/js/localeUtils";
 import { getLocalizedPathname } from "@/docs/js/translationUtils";
@@ -17,14 +17,16 @@ const domain = Astro.url.origin + (await getLocalizedPathname(currLocale, Astro.
   {...rest}
   class="group flex scroll-mt-[calc(var(--nav-height)+3rem)] flex-wrap items-baseline gap-2 lg:scroll-mt-[calc(var(--nav-height)+1rem)]"
 >
-  <span><slot /></span>
+  <span>
+    <slot />
+  </span>
   <button
     class="tooltip-trigger not-content after:bg-base-900 after:text-base-100 after:border-border text-foreground/80 hover:text-foreground hidden rounded-md font-sans text-sm opacity-0 transition-opacity group-hover:opacity-100 after:border focus:opacity-100 md:inline"
     data-tooltip="Copy link"
     data-clipboard-text={domain + "#" + id}
     aria-label="Copy heading link"
   >
-    <Link class="-mb-0.5 size-5 transition-colors" />
+    <Icon name="pixel/link" class="-mb-0.5 size-6 transition-colors" />
   </button>
 </h3>
 

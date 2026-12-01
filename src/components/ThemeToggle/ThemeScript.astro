@@ -1,0 +1,34 @@
+---
+/**
+ * Sets the colour theme before the first paint (both the site and the docs heads include it):
+ * the visitor's choice, saved by the navbar toggle, or else the system setting, dark unless the
+ * system asks for light. The choice lives under "theme": the dark-only build wrote
+ * colorTheme=dark for every visitor, so that old key is dropped instead of read.
+ */
+---
+
+<script is:inline>
+  (() => {
+    const prefersLight = window.matchMedia("(prefers-color-scheme: light)");
+    const saved = () => {
+      try {
+        return localStorage.getItem("theme");
+      } catch {
+        return null;
+      }
+    };
+    const apply = () => {
+      const theme = saved() ?? (prefersLight.matches ? "light" : "dark");
+      document.documentElement.classList.toggle("dark", theme === "dark");
+    };
+    try {
+      localStorage.removeItem("colorTheme");
+    } catch {
+      // storage blocked: the system setting applies
+    }
+    apply();
+    // view transitions swap in a new <html>; the system setting can change while open
+    document.addEventListener("astro:after-swap", apply);
+    prefersLight.addEventListener("change", apply);
+  })();
+</script>

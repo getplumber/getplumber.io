@@ -20,6 +20,7 @@ export interface Props {
 
 const { title, description, image, noindex = false, structuredData } = Astro.props as Props;
 
+import ThemeScript from "@components/ThemeToggle/ThemeScript.astro";
 import InterVariable from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2";
 ---
 
@@ -41,21 +42,8 @@ import InterVariable from "@fontsource-variable/inter/files/inter-latin-wght-nor
 <meta name="generator" content={Astro.generator} />
 <link rel="sitemap" href="/sitemap-index.xml" />
 
-<!-- Theme change setup. Run early to eliminate Flash of inAccurate coloR Theme (FART) -->
-<script is:inline>
-  function initTheme() {
-    // Dark only for now (review of 2026-10-27): the toggle is hidden and the light
-    // palette stays in the CSS for when it comes back.
-    document.documentElement.classList.add("dark");
-    localStorage.setItem("colorTheme", "dark");
-  }
-
-  // runs on initial page load
-  initTheme();
-
-  // runs on view transitions navigation
-  document.addEventListener("astro:after-swap", initTheme);
-</script>
+<!-- colour theme, set before the first paint -->
+<ThemeScript />
 
 <Seo
   title={title}

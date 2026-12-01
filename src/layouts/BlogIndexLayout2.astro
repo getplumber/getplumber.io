@@ -79,7 +79,7 @@ const categoriesOf = (post: CollectionEntry<"blog">) =>
       <span class="eyebrow-dot" aria-hidden="true"></span>
       All articles
     </p>
-    <div class="mt-8" id="blog-posts-grid">
+    <div class="blog-list__rows mt-8 border-t" id="blog-posts-grid">
       {posts.map((post, index) => (
         <div
           class:list={["blog-post-item", { hidden: index === 0 || index > perPage }]}
@@ -95,7 +95,7 @@ const categoriesOf = (post: CollectionEntry<"blog">) =>
       class="blog-pagination mt-12 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 lg:mt-[88px]"
       data-blog-pagination
     >
-      <label class="text-foreground flex items-center gap-4 text-base">
+      <label class="text-muted-foreground dark:text-foreground flex items-center gap-4 text-base">
         Show
         <span class="blog-select">
           <select data-blog-per-page aria-label="Posts per page">
@@ -114,7 +114,11 @@ const categoriesOf = (post: CollectionEntry<"blog">) =>
         per page
       </label>
       <div class="flex items-center gap-8">
-        <p class="text-foreground text-base" data-blog-range aria-live="polite"></p>
+        <p
+          class="text-muted-foreground dark:text-foreground text-base"
+          data-blog-range
+          aria-live="polite"
+        ></p>
         <button type="button" class="blog-page-btn" data-blog-prev aria-label="Previous page">
           <Icon name="pixel/chevron" class="rotate-180" aria-hidden="true" />
         </button>
@@ -135,6 +139,10 @@ const categoriesOf = (post: CollectionEntry<"blog">) =>
 </div>
 
 <style is:global>
+  /* the rule above the first row; each row draws the one under it (PostRow.astro) */
+  .blog-list__rows {
+    border-color: var(--color-tint-25);
+  }
   /* Figma filter (34px tall): 22px pixel label at 80%, 16px by 8px padding including the
      1px #5C6262 stroke at 50 percent, a 5 percent fill, a 6px marker 10px before the label;
      the active one takes the accent fill with near-black text */
@@ -142,8 +150,9 @@ const categoriesOf = (post: CollectionEntry<"blog">) =>
     display: inline-flex;
     align-items: center;
     gap: 0.625rem;
-    padding: 7px 15px;
-    border: 1px solid rgb(92 98 98 / 0.5);
+    /* the right padding gives back the pixel font's trailing blank (--pixel-tail) */
+    padding: 7px calc(15px - var(--pixel-tail)) 7px 15px;
+    border: 1px solid var(--stroke-strong);
     border-radius: var(--radius-r0);
     background-color: var(--color-tint-5);
     color: var(--muted-foreground);
@@ -194,10 +203,10 @@ const categoriesOf = (post: CollectionEntry<"blog">) =>
     /* @tailwindcss/forms draws its own chevron as a background image; only ours shows */
     background-image: none;
     padding: 7px 45px 7px 15px;
-    border: 1px solid color-mix(in srgb, var(--color-base-400) 25%, transparent);
+    border: 1px solid var(--stroke-muted);
     border-radius: var(--radius-r4);
-    background-color: color-mix(in srgb, var(--color-base-400) 5%, transparent);
-    color: var(--foreground);
+    background-color: var(--fill-muted);
+    color: inherit;
     font-size: 1rem;
     line-height: 1.4;
     cursor: pointer;
@@ -206,7 +215,7 @@ const categoriesOf = (post: CollectionEntry<"blog">) =>
       border-color 250ms ease;
   }
   .blog-select select:hover {
-    background-color: color-mix(in srgb, var(--color-base-400) 10%, transparent);
+    background-color: var(--fill-muted-hover);
   }
   .blog-select select:focus-visible {
     outline: 2px solid var(--color-primary-500);

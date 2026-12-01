@@ -37,7 +37,9 @@
   --color-danger-400: #ff6b5e;
   --color-danger-500: #fb3033;
 
-  /* Figma tints: darker grey, accent blue and accent red at low alpha, over any background */
+  /* Figma tints: darker grey, accent blue and accent red at low alpha, over any background.
+     These are the dark values; global.css sets the grey and accent ones per theme (:root for
+     light, .dark for dark). */
   --color-tint-5: rgba(92, 98, 98, 0.05);
   --color-tint-10: rgba(92, 98, 98, 0.1);
   --color-tint-25: rgba(92, 98, 98, 0.25);
@@ -52,8 +54,10 @@
   --breakpoint-sm: 640px;
   --breakpoint-md: 768px;
   --breakpoint-lg: 1024px;
-  /* navbar: the link row needs 1090px with its CTAs, the hamburger shows below */
-  --breakpoint-nav: 1090px;
+  /* navbar: the logo, links, theme toggle, GitHub icon and both CTAs need 1272px with the
+     60px side padding; the media query counts a visible scrollbar (about 17px), so the
+     hamburger shows below 1300px */
+  --breakpoint-nav: 1300px;
   --breakpoint-xl: 1280px;
   --breakpoint-2xl: 1536px;
 
@@ -165,6 +169,10 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-dim-foreground: var(--dim-foreground);
+  --color-soft-foreground: var(--soft-foreground);
+  --color-label-foreground: var(--label-foreground);
+  --color-surface-alt: var(--surface-alt);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent-text: var(--accent-text);

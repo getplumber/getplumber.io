@@ -21,6 +21,8 @@ interface Props {
   authorsData?: CollectionEntry<"authors">[];
   postFrontmatter?: CollectionEntry<"blog">["data"];
   noindex?: boolean; // you need to opt-in to no indexing, as it hides the page from search engines
+  /** the page ends on a section that stays dark in the light theme: the footer's lead-in too */
+  footerDark?: boolean;
 }
 
 const {
@@ -31,6 +33,7 @@ const {
   authorsData,
   postFrontmatter,
   noindex = false,
+  footerDark = false,
 } = Astro.props as Props;
 
 const currLocale = getLocaleFromUrl(Astro.url);
@@ -62,7 +65,7 @@ const currLocale = getLocaleFromUrl(Astro.url);
         <slot />
       </main>
     </div>
-    <Footer />
+    <Footer dark={footerDark} />
     <Analytics />
 
     <!-- Form submissions (book a demo, footer newsletter) -->

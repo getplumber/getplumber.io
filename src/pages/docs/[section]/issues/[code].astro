@@ -25,12 +25,12 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/starwind/breadcrumb";
-import { issueCodeRedirects } from "@/data/issueCodeRedirects";
 import { controlConfigHref, controlIdFor } from "@/data/controlIds";
+import { issueCodeRedirects } from "@/data/issueCodeRedirects";
 import {
+  issueDisplayTitle,
   type IssueDoc,
   type IssueProviderContent,
-  issueDisplayTitle,
   issues,
   isVisibleProviderContent,
   type Provider,
@@ -65,8 +65,7 @@ export function getStaticPaths() {
 type Props = IssueDoc & { redirectTo?: string | null };
 
 const section = Astro.params.section as string;
-const isSharedSection =
-  section === PLATFORM_DOCS_PREFIX || section === CLI_DOCS_PREFIX;
+const isSharedSection = section === PLATFORM_DOCS_PREFIX || section === CLI_DOCS_PREFIX;
 if (!isSharedSection) {
   return Astro.redirect("/404");
 }
@@ -108,10 +107,10 @@ const showOnDetailPage = (content: IssueProviderContent) =>
 
 const panels: PanelDescriptor[] = [];
 if (gitlab && showOnDetailPage(gitlab)) {
-  panels.push({ id: "gitlab", label: "GitLab", icon: "tabler/brand-gitlab", content: gitlab });
+  panels.push({ id: "gitlab", label: "GitLab", icon: "social/gitlab", content: gitlab });
 }
 if (github && showOnDetailPage(github)) {
-  panels.push({ id: "github", label: "GitHub", icon: "tabler/brand-github", content: github });
+  panels.push({ id: "github", label: "GitHub", icon: "social/github", content: github });
 }
 
 if (panels.length === 0) {
@@ -190,11 +189,7 @@ function prevNextFor(provider: Provider): { prev: string | null; next: string | 
  */
 function inlineCodeToHtml(text: string): string {
   const escape = (s: string) =>
-    s
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const linkClass = "text-primary-600 dark:text-primary-400 underline underline-offset-2";
   const renderProse = (s: string) =>
     escape(s)
@@ -298,9 +293,11 @@ const structuredData = {
 >
   <!-- Breadcrumb (shared across providers) -->
   <Breadcrumb class="mb-4 text-xs md:text-sm">
-    <BreadcrumbList >
+    <BreadcrumbList>
       <BreadcrumbItem class="pl-0!">
-        <BreadcrumbLink href={`${docsBase}/issues`} class={"mt-2"}>Issues</BreadcrumbLink>
+        <BreadcrumbLink href={`${docsBase}/issues`} class={"mt-2"}>
+          Issues
+        </BreadcrumbLink>
       </BreadcrumbItem>
       <BreadcrumbSeparator />
       <BreadcrumbItem>
@@ -312,335 +309,358 @@ const structuredData = {
   </Breadcrumb>
 
   <!-- Provider tabs: only rendered when this issue exists on both providers. -->
-  {
-    panels.length > 1 && <ProviderTabs defaultProvider={defaultProvider} class="mb-8" />
-  }
+  {panels.length > 1 && <ProviderTabs defaultProvider={defaultProvider} class="mb-8" />}
 
   <!-- One panel per provider. Inactive panel is hidden via class. -->
-  {
-    panels.map((p) => {
-      const c = p.content;
-      const sev = severityColors[c.severity];
-      const pn = prevNextFor(p.id);
-      const panelShowConfig = c.status !== "removed";
-      const panelControlId = controlIdFor(c.controlConfigKey);
-      const panelConfigHref = controlConfigHref(c.controlConfigKey);
-      return (
-        <div
-          data-provider-panel={p.id}
-          role="tabpanel"
-          class:list={["provider-panel", p.id === defaultProvider ? "" : "hidden"]}
-        >
-          <header class="mb-10">
-            <div class="flex flex-wrap items-center gap-3 mb-3">
-              <span
-                class="inline-flex items-center rounded-md bg-primary-100 dark:bg-primary-900/40 px-3 py-1 text-sm font-mono font-bold text-primary-700 dark:text-primary-400 ring-1 ring-primary-300 dark:ring-primary-700/50"
-                title="Unique identifier for this issue"
-              >
-                {code}
-              </span>
-              <span
-                class={`inline-flex items-center leading-none gap-1 rounded-md h-[28px] px-2.5 py-1 text-sm font-medium ring-1 ring-inset ${sev.bg} ${sev.text} ${sev.ring}`}
-                title="The issue's own severity. In a report, a finding on an attack path shows the path's tier instead"
-              >
-                <Icon name="tabler/alert-triangle" color="currentColor" size="16px" />
-                {sev.label}
-              </span>
-              {c.status === "roadmap" && (
-                <span
-                  class="inline-flex items-center gap-1 rounded-md h-[28px] px-2.5 py-1 text-sm font-medium ring-1 ring-inset bg-amber-100 text-amber-800 ring-amber-300 dark:bg-amber-900/40 dark:text-amber-200 dark:ring-amber-700/50"
-                  title="This control's Rego policy exists but findings are held back by the engine's bench gate. It is not active in the current release."
-                >
-                  ⏳ Roadmap
-                </span>
-              )}
-              {c.status === "removed" && (
-                <span
-                  class="inline-flex items-center leading-none gap-1 rounded-md h-[28px] px-2.5 py-1 text-sm font-medium ring-1 ring-inset bg-red-100 text-red-800 ring-red-300 dark:bg-red-900/40 dark:text-red-200 dark:ring-red-700/50"
-                  title="This control was removed from Plumber and no longer produces findings. The issue code is retired."
-                >
-                <Icon name="tabler/cancel" color="currentColor" size="16px" />
-                  Removed
-                </span>
-              )}
-              <span
-                class="inline-flex items-center rounded-md bg-muted px-2.5 h-[28px] text-sm text-muted-foreground ring-1 ring-border"
-                title="Category of the control that raised this issue"
-              >
-                {c.category}
-              </span>
-            </div>
-            <h1 class="docs-h1 docs-text-gradient mb-2">
-              {issueDisplayTitle(issueDoc, p.id) ?? c.title}
-            </h1>
-            <p class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-              <span>Control:</span>
-              {controlIdFor(c.controlConfigKey) &&
-                (controlConfigHref(c.controlConfigKey) ? (
-                  <a
-                    href={controlConfigHref(c.controlConfigKey)}
-                    class="font-mono text-xs font-semibold rounded bg-muted px-1.5 py-0.5 text-foreground ring-1 ring-border hover:ring-primary-500/50"
-                    title="The control's id, as the Platform's Policies page shows it; opens its configuration reference"
-                  >
-                    {controlIdFor(c.controlConfigKey)}
-                  </a>
-                ) : (
-                  <span
-                    class="font-mono text-xs font-semibold rounded bg-muted px-1.5 py-0.5 text-foreground ring-1 ring-border"
-                    title="The control's id, as the Platform's Policies page shows it"
-                  >
-                    {controlIdFor(c.controlConfigKey)}
-                  </span>
-                ))}
-              <span class="text-foreground">{c.controlName}</span>
-            </p>
-          </header>
-
-          {c.status === "removed" && (
-            <div
-              class="mb-8 rounded-lg border border-red-300 bg-red-50 p-4 leading-relaxed text-red-900 dark:border-red-700/50 dark:bg-red-900/20 dark:text-red-100"
-              set:html={inlineCodeToHtml(
-                c.removedNote ??
-                  "This control was removed from Plumber and no longer produces findings. The issue code is retired and will not be reused.",
-              )}
-            />
-          )}
-
-          <section id={`what-is-this-${p.id}`} class="mb-8 scroll-mt-[calc(var(--nav-height)+1rem)]">
-            <h2 class="docs-h2 text-xl font-semibold text-foreground mb-3 flex items-center gap-2">
-              <span>📋</span> What is this?
-            </h2>
-            <p class="text-foreground/80 leading-relaxed" set:html={inlineCodeToHtml(c.description)} />
-            {
-              c.descriptionPoints && c.descriptionPoints.length > 0 && (
-                <ul class="mt-3 list-disc space-y-1 pl-6 text-foreground/80 leading-relaxed">
-                  {c.descriptionPoints.map((point) => (
-                    <li set:html={inlineCodeToHtml(point)} />
-                  ))}
-                </ul>
-              )
-            }
-          </section>
-
-          <section id={`impact-${p.id}`} class="mb-8 scroll-mt-[calc(var(--nav-height)+1rem)]">
-            <h2 class="docs-h2 text-xl font-semibold text-foreground mb-3 flex items-center gap-2">
-              <span>⚠️</span> Impact
-            </h2>
-            <div
-              class={`rounded-lg border p-4 ${
-                c.severity === "critical"
-                  ? "border-red-300 dark:border-red-800/50 bg-red-50 dark:bg-red-950/20"
-                  : "border-yellow-300 dark:border-yellow-800/50 bg-yellow-50 dark:bg-yellow-950/20"
-              }`}
+  {panels.map((p) => {
+    const c = p.content;
+    const sev = severityColors[c.severity];
+    const pn = prevNextFor(p.id);
+    const panelShowConfig = c.status !== "removed";
+    const panelControlId = controlIdFor(c.controlConfigKey);
+    const panelConfigHref = controlConfigHref(c.controlConfigKey);
+    return (
+      <div
+        data-provider-panel={p.id}
+        role="tabpanel"
+        class:list={["provider-panel", p.id === defaultProvider ? "" : "hidden"]}
+      >
+        <header class="mb-10">
+          <div class="flex flex-wrap items-center gap-3 mb-3">
+            <span
+              class="inline-flex items-center rounded-md bg-primary-100 dark:bg-primary-900/40 px-3 py-1 text-sm font-mono font-bold text-primary-700 dark:text-primary-400 ring-1 ring-primary-300 dark:ring-primary-700/50"
+              title="Unique identifier for this issue"
             >
-              <p class="text-foreground/80 leading-relaxed" set:html={inlineCodeToHtml(c.impact)} />
-            </div>
-          </section>
-
-          <section id={`how-to-fix-${p.id}`} class="mb-8 scroll-mt-[calc(var(--nav-height)+1rem)]">
-            <h2 class="docs-h2 text-xl font-semibold text-foreground mb-3 flex items-center gap-2">
-              <span>🔧</span> How to fix
-            </h2>
-            <p
-              class:list={["text-foreground/80 leading-relaxed", c.remediationSteps && c.remediationSteps.length > 0 ? "mb-5" : "mb-6"]}
-              set:html={inlineCodeToHtml(c.remediation)}
-            />
-
-            {c.remediationSteps && c.remediationSteps.length > 0 && (
-              <ol class="mb-6 list-none space-y-4 pl-0">
-                {c.remediationSteps.map((step, i) => (
-                  <li class="flex items-start gap-3">
-                    <span class="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-primary-100 dark:bg-primary-900/40 text-xs font-semibold text-primary-700 dark:text-primary-400 ring-1 ring-primary-300 dark:ring-primary-700/50">
-                      {i + 1}
-                    </span>
-                    <div class="flex-1 min-w-0">
-                      <p class="text-foreground leading-relaxed" set:html={inlineCodeToHtml(step.title)} />
-                      {step.detail && (
-                        <p
-                          class="mt-1 text-sm text-muted-foreground leading-relaxed"
-                          set:html={inlineCodeToHtml(step.detail)}
-                        />
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ol>
+              {code}
+            </span>
+            <span
+              class={`inline-flex items-center leading-none gap-1 rounded-md h-[28px] px-2.5 py-1 text-sm font-medium ring-1 ring-inset ${sev.bg} ${sev.text} ${sev.ring}`}
+              title="The issue's own severity. In a report, a finding on an attack path shows the path's tier instead"
+            >
+              <Icon name="pixel/warning-diamond" color="currentColor" size="12px" />
+              {sev.label}
+            </span>
+            {c.status === "roadmap" && (
+              <span
+                class="inline-flex items-center gap-1 rounded-md h-[28px] px-2.5 py-1 text-sm font-medium ring-1 ring-inset bg-amber-100 text-amber-800 ring-amber-300 dark:bg-amber-900/40 dark:text-amber-200 dark:ring-amber-700/50"
+                title="This control's Rego policy exists but findings are held back by the engine's bench gate. It is not active in the current release."
+              >
+                ⏳ Roadmap
+              </span>
             )}
-
-            {c.badExample && (
-              <div class="mb-6">
-                <div class="inline-block ">
-                  <span
-                    class="shrink-0 mr-1 inline-block items-center rounded px-2 py-0.5 text-xs font-medium bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 ring-1 ring-red-300 dark:ring-red-800/50"
-                  >✗ Before</span>
-                  <span class="text-sm text-muted-foreground">{c.badExampleCaption}</span>
-                </div>
-                <ExpressiveCode
-                  code={c.badExample}
-                  lang="yaml"
-                  class="overflow-x-auto rounded-lg text-sm leading-relaxed"
-                />
-              </div>
+            {c.status === "removed" && (
+              <span
+                class="inline-flex items-center leading-none gap-1 rounded-md h-[28px] px-2.5 py-1 text-sm font-medium ring-1 ring-inset bg-red-100 text-red-800 ring-red-300 dark:bg-red-900/40 dark:text-red-200 dark:ring-red-700/50"
+                title="This control was removed from Plumber and no longer produces findings. The issue code is retired."
+              >
+                <Icon name="pixel/cancel" color="currentColor" size="12px" />
+                Removed
+              </span>
             )}
+            <span
+              class="inline-flex items-center rounded-md bg-muted px-2.5 h-[28px] text-sm text-muted-foreground ring-1 ring-border"
+              title="Category of the control that raised this issue"
+            >
+              {c.category}
+            </span>
+          </div>
+          <h1 class="docs-h1 docs-text-gradient mb-2">
+            {issueDisplayTitle(issueDoc, p.id) ?? c.title}
+          </h1>
+          <p class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+            <span>Control:</span>
+            {controlIdFor(c.controlConfigKey) &&
+              (controlConfigHref(c.controlConfigKey) ? (
+                <a
+                  href={controlConfigHref(c.controlConfigKey)}
+                  class="font-mono text-xs font-semibold rounded bg-muted px-1.5 py-0.5 text-foreground ring-1 ring-border hover:ring-primary-500/50"
+                  title="The control's id, as the Platform's Policies page shows it; opens its configuration reference"
+                >
+                  {controlIdFor(c.controlConfigKey)}
+                </a>
+              ) : (
+                <span
+                  class="font-mono text-xs font-semibold rounded bg-muted px-1.5 py-0.5 text-foreground ring-1 ring-border"
+                  title="The control's id, as the Platform's Policies page shows it"
+                >
+                  {controlIdFor(c.controlConfigKey)}
+                </span>
+              ))}
+            <span class="text-foreground">{c.controlName}</span>
+          </p>
+        </header>
 
-            {c.goodExample && (
-              <div class="mb-6">
-                <div class="inline-block">
-                  <span
-                    class="shrink-0 mr-1 inline-block items-center rounded px-2 py-0.5 text-xs font-medium bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-400 ring-1 ring-primary-300 dark:ring-primary-800/50"
-                  >✓ After</span>
-                  <span class="text-sm text-muted-foreground">{c.goodExampleCaption}</span>
-                </div>
-                <ExpressiveCode
-                  code={c.goodExample}
-                  lang="yaml"
-                  class="overflow-x-auto rounded-lg text-sm leading-relaxed"
-                />
-              </div>
+        {c.status === "removed" && (
+          <div
+            class="mb-8 rounded-lg border border-red-300 bg-red-50 p-4 leading-relaxed text-red-900 dark:border-red-700/50 dark:bg-red-900/20 dark:text-red-100"
+            set:html={inlineCodeToHtml(
+              c.removedNote ??
+                "This control was removed from Plumber and no longer produces findings. The issue code is retired and will not be reused.",
             )}
-          </section>
+          />
+        )}
 
-          {c.tips.length > 0 && (
-            <section id={`tips-${p.id}`} class="mb-8 scroll-mt-[calc(var(--nav-height)+1rem)]">
-              <h2 class="docs-h2 text-xl font-semibold text-foreground mb-3 flex items-center gap-2">
-                <span>💡</span> Tips
-              </h2>
-              <ul class="space-y-2 list-none pl-0">
-                {c.tips.map((tip) => (
-                  <li class="flex items-start gap-2 text-foreground/80">
-                    <span class="mt-[10px] h-1.5 w-1.5 flex-shrink-0 rounded-full bg-primary-500" />
-                    <span class="flex-1 min-w-0" set:html={inlineCodeToHtml(tip)} />
-                  </li>
-                ))}
-              </ul>
-            </section>
+        <section id={`what-is-this-${p.id}`} class="mb-8 scroll-mt-[calc(var(--nav-height)+1rem)]">
+          <h2 class="docs-h2 text-xl font-semibold text-foreground mb-3 flex items-center gap-2">
+            <span>📋</span> What is this?
+          </h2>
+          <p
+            class="text-foreground/80 leading-relaxed"
+            set:html={inlineCodeToHtml(c.description)}
+          />
+          {c.descriptionPoints && c.descriptionPoints.length > 0 && (
+            <ul class="mt-3 list-disc space-y-1 pl-6 text-foreground/80 leading-relaxed">
+              {c.descriptionPoints.map((point) => (
+                <li set:html={inlineCodeToHtml(point)} />
+              ))}
+            </ul>
           )}
+        </section>
 
-          {panelShowConfig && (
-            <section id={`configuration-${p.id}`} class="mb-8 scroll-mt-[calc(var(--nav-height)+1rem)]">
-              <h2 class="docs-h2 text-xl font-semibold text-foreground mb-3 flex items-center gap-2">
-                <span>⚙️</span> Configure this control
-              </h2>
-              <div class="rounded-lg border border-border bg-muted/30 p-4 text-sm leading-relaxed text-foreground/80 space-y-2">
-                {c.productScope !== "cli" && (
-                  <p>
-                    <strong class="text-foreground">On the Plumber Platform:</strong> open the{" "}
-                    <strong class="text-foreground">Policies</strong> page and set control{" "}
-                    {panelControlId && (
-                      <code class="text-xs bg-muted px-1.5 py-0.5 rounded text-foreground ring-1 ring-border">{panelControlId}</code>
-                    )}{" "}
-                    on the policy that governs the project.
-                  </p>
-                )}
-                {c.productScope !== "platform" && (
-                  <p>
-                    <strong class="text-foreground">With the CLI alone:</strong> set it in your configuration file.
-                    {panelConfigHref ? (
-                      <>
-                        {" "}
-                        Every field and default is in the{" "}
-                        <a href={panelConfigHref} class="text-primary underline underline-offset-2">
-                          controls configuration reference{panelControlId ? `, ${panelControlId}` : ""}
-                        </a>
-                        .
-                      </>
-                    ) : (
-                      <>
-                        {" "}
-                        See the{" "}
-                        <a href="/docs/cli/controls-configuration" class="text-primary underline underline-offset-2">
-                          controls configuration reference
-                        </a>
-                        .
-                      </>
-                    )}
-                  </p>
-                )}
-              </div>
-            </section>
-          )}
-
-          {c.relatedCodes.length > 0 && (
-            <section id={`related-issues-${p.id}`} class="mb-10 scroll-mt-[calc(var(--nav-height)+1rem)]">
-              <h2 class="docs-h2 text-xl font-semibold text-foreground mb-3 flex items-center gap-2">
-                <span>🔗</span> Related issues
-              </h2>
-              <div class="flex flex-col gap-2">
-                {c.relatedCodes.map((rc) => {
-                  const related = issues[rc];
-                  const relProvider: Provider | null =
-                    related?.[p.id] && isVisibleProviderContent(related[p.id]!)
-                      ? p.id
-                      : related?.gitlab && isVisibleProviderContent(related.gitlab)
-                        ? "gitlab"
-                        : related?.github && isVisibleProviderContent(related.github)
-                          ? "github"
-                          : null;
-                  const relContent = relProvider ? related?.[relProvider] : undefined;
-                  if (!related || !relProvider || !relContent) return null;
-                  const relSev = relContent.severity;
-                  return (
-                    <a
-                      href={`${docsBase}/issues/${rc}?p=${relProvider}`}
-                      class="inline-flex items-center gap-2 rounded-lg bg-muted px-3 text-sm ring-1 ring-border hover:ring-primary-500/50 hover:bg-muted/80 transition-all h-10"
-                    >
-                      <span class="font-mono font-bold text-primary-600 dark:text-primary-400">{rc}</span>
-                      <span class="text-muted-foreground">
-                        {issueDisplayTitle(related, relProvider) ?? relContent.title}
-                      </span>
-                      <div class="flex items-center gap-1.5 shrink-0 ml-auto">
-                        <span
-                          class={`inline-flex items-center leading-none gap-1 rounded px-2 text-[10px] h-[26px] md:text-xs font-medium ring-1 ring-inset ${severityBadge[relSev]}`}
-                          title="The issue's own severity. In a report, a finding on an attack path shows the path's tier instead"
-                        >
-                          <Icon size="15px" name="tabler/alert-triangle" color="currentColor" class="h-3 w-3" />
-                          {relSev.charAt(0).toUpperCase() + relSev.slice(1)}
-                        </span>
-                      </div>
-                    </a>
-                  );
-                })}
-              </div>
-            </section>
-          )}
-
-          <nav
-            class="flex items-center justify-between border-t border-border pt-6"
-            aria-label="Issues navigation"
+        <section id={`impact-${p.id}`} class="mb-8 scroll-mt-[calc(var(--nav-height)+1rem)]">
+          <h2 class="docs-h2 text-xl font-semibold text-foreground mb-3 flex items-center gap-2">
+            <span>⚠️</span> Impact
+          </h2>
+          <div
+            class={`rounded-lg border p-4 ${
+              c.severity === "critical"
+                ? "border-red-300 dark:border-red-800/50 bg-red-50 dark:bg-red-950/20"
+                : "border-yellow-300 dark:border-yellow-800/50 bg-yellow-50 dark:bg-yellow-950/20"
+            }`}
           >
-            {pn.prev ? (
-              <a
-                href={`${docsBase}/issues/${pn.prev}?p=${p.id}`}
-                class="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
-              >
-                <span>←</span>
-                <span class="font-mono">{pn.prev}</span>
-              </a>
-            ) : (
-              <span />
-            )}
+            <p class="text-foreground/80 leading-relaxed" set:html={inlineCodeToHtml(c.impact)} />
+          </div>
+        </section>
+
+        <section id={`how-to-fix-${p.id}`} class="mb-8 scroll-mt-[calc(var(--nav-height)+1rem)]">
+          <h2 class="docs-h2 text-xl font-semibold text-foreground mb-3 flex items-center gap-2">
+            <span>🔧</span> How to fix
+          </h2>
+          <p
+            class:list={[
+              "text-foreground/80 leading-relaxed",
+              c.remediationSteps && c.remediationSteps.length > 0 ? "mb-5" : "mb-6",
+            ]}
+            set:html={inlineCodeToHtml(c.remediation)}
+          />
+
+          {c.remediationSteps && c.remediationSteps.length > 0 && (
+            <ol class="mb-6 list-none space-y-4 pl-0">
+              {c.remediationSteps.map((step, i) => (
+                <li class="flex items-start gap-3">
+                  <span class="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-primary-100 dark:bg-primary-900/40 text-xs font-semibold text-primary-700 dark:text-primary-400 ring-1 ring-primary-300 dark:ring-primary-700/50">
+                    {i + 1}
+                  </span>
+                  <div class="flex-1 min-w-0">
+                    <p
+                      class="text-foreground leading-relaxed"
+                      set:html={inlineCodeToHtml(step.title)}
+                    />
+                    {step.detail && (
+                      <p
+                        class="mt-1 text-sm text-muted-foreground leading-relaxed"
+                        set:html={inlineCodeToHtml(step.detail)}
+                      />
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+
+          {c.badExample && (
+            <div class="mb-6">
+              <div class="inline-block">
+                <span class="shrink-0 mr-1 inline-block items-center rounded px-2 py-0.5 text-xs font-medium bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 ring-1 ring-red-300 dark:ring-red-800/50">
+                  ✗ Before
+                </span>
+                <span class="text-sm text-muted-foreground">{c.badExampleCaption}</span>
+              </div>
+              <ExpressiveCode
+                code={c.badExample}
+                lang="yaml"
+                class="overflow-x-auto rounded-lg text-sm leading-relaxed"
+              />
+            </div>
+          )}
+
+          {c.goodExample && (
+            <div class="mb-6">
+              <div class="inline-block">
+                <span class="shrink-0 mr-1 inline-block items-center rounded px-2 py-0.5 text-xs font-medium bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-400 ring-1 ring-primary-300 dark:ring-primary-800/50">
+                  ✓ After
+                </span>
+                <span class="text-sm text-muted-foreground">{c.goodExampleCaption}</span>
+              </div>
+              <ExpressiveCode
+                code={c.goodExample}
+                lang="yaml"
+                class="overflow-x-auto rounded-lg text-sm leading-relaxed"
+              />
+            </div>
+          )}
+        </section>
+
+        {c.tips.length > 0 && (
+          <section id={`tips-${p.id}`} class="mb-8 scroll-mt-[calc(var(--nav-height)+1rem)]">
+            <h2 class="docs-h2 text-xl font-semibold text-foreground mb-3 flex items-center gap-2">
+              <span>💡</span> Tips
+            </h2>
+            <ul class="space-y-2 list-none pl-0">
+              {c.tips.map((tip) => (
+                <li class="flex items-start gap-2 text-foreground/80">
+                  <span class="mt-[10px] h-1.5 w-1.5 flex-shrink-0 rounded-full bg-primary-500" />
+                  <span class="flex-1 min-w-0" set:html={inlineCodeToHtml(tip)} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {panelShowConfig && (
+          <section
+            id={`configuration-${p.id}`}
+            class="mb-8 scroll-mt-[calc(var(--nav-height)+1rem)]"
+          >
+            <h2 class="docs-h2 text-xl font-semibold text-foreground mb-3 flex items-center gap-2">
+              <span>⚙️</span> Configure this control
+            </h2>
+            <div class="rounded-lg border border-border bg-muted/30 p-4 text-sm leading-relaxed text-foreground/80 space-y-2">
+              {c.productScope !== "cli" && (
+                <p>
+                  <strong class="text-foreground">On the Plumber Platform:</strong> open the{" "}
+                  <strong class="text-foreground">Policies</strong> page and set control{" "}
+                  {panelControlId && (
+                    <code class="text-xs bg-muted px-1.5 py-0.5 rounded text-foreground ring-1 ring-border">
+                      {panelControlId}
+                    </code>
+                  )}{" "}
+                  on the policy that governs the project.
+                </p>
+              )}
+              {c.productScope !== "platform" && (
+                <p>
+                  <strong class="text-foreground">With the CLI alone:</strong> set it in your
+                  configuration file.
+                  {panelConfigHref ? (
+                    <>
+                      {" "}
+                      Every field and default is in the{" "}
+                      <a href={panelConfigHref} class="text-primary underline underline-offset-2">
+                        controls configuration reference
+                        {panelControlId ? `, ${panelControlId}` : ""}
+                      </a>
+                      .
+                    </>
+                  ) : (
+                    <>
+                      {" "}
+                      See the{" "}
+                      <a
+                        href="/docs/cli/controls-configuration"
+                        class="text-primary underline underline-offset-2"
+                      >
+                        controls configuration reference
+                      </a>
+                      .
+                    </>
+                  )}
+                </p>
+              )}
+            </div>
+          </section>
+        )}
+
+        {c.relatedCodes.length > 0 && (
+          <section
+            id={`related-issues-${p.id}`}
+            class="mb-10 scroll-mt-[calc(var(--nav-height)+1rem)]"
+          >
+            <h2 class="docs-h2 text-xl font-semibold text-foreground mb-3 flex items-center gap-2">
+              <span>🔗</span> Related issues
+            </h2>
+            <div class="flex flex-col gap-2">
+              {c.relatedCodes.map((rc) => {
+                const related = issues[rc];
+                const relProvider: Provider | null =
+                  related?.[p.id] && isVisibleProviderContent(related[p.id]!)
+                    ? p.id
+                    : related?.gitlab && isVisibleProviderContent(related.gitlab)
+                      ? "gitlab"
+                      : related?.github && isVisibleProviderContent(related.github)
+                        ? "github"
+                        : null;
+                const relContent = relProvider ? related?.[relProvider] : undefined;
+                if (!related || !relProvider || !relContent) return null;
+                const relSev = relContent.severity;
+                return (
+                  <a
+                    href={`${docsBase}/issues/${rc}?p=${relProvider}`}
+                    class="inline-flex items-center gap-2 rounded-lg bg-muted px-3 text-sm ring-1 ring-border hover:ring-primary-500/50 hover:bg-muted/80 transition-all h-10"
+                  >
+                    <span class="font-mono font-bold text-primary-600 dark:text-primary-400">
+                      {rc}
+                    </span>
+                    <span class="text-muted-foreground">
+                      {issueDisplayTitle(related, relProvider) ?? relContent.title}
+                    </span>
+                    <div class="flex items-center gap-1.5 shrink-0 ml-auto">
+                      <span
+                        class={`inline-flex items-center leading-none gap-1 rounded px-2 text-[10px] h-[26px] md:text-xs font-medium ring-1 ring-inset ${severityBadge[relSev]}`}
+                        title="The issue's own severity. In a report, a finding on an attack path shows the path's tier instead"
+                      >
+                        <Icon
+                          size="15px"
+                          name="pixel/warning-diamond"
+                          color="currentColor"
+                          class="h-3 w-3"
+                        />
+                        {relSev.charAt(0).toUpperCase() + relSev.slice(1)}
+                      </span>
+                    </div>
+                  </a>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        <nav
+          class="flex items-center justify-between border-t border-border pt-6"
+          aria-label="Issues navigation"
+        >
+          {pn.prev ? (
             <a
-              href={`${docsBase}/issues?p=${p.id}`}
-              class="text-sm text-primary hover:text-primary/80 transition-colors"
+              href={`${docsBase}/issues/${pn.prev}?p=${p.id}`}
+              class="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
             >
-              All issues →
+              <span>←</span>
+              <span class="font-mono">{pn.prev}</span>
             </a>
-            {pn.next ? (
-              <a
-                href={`${docsBase}/issues/${pn.next}?p=${p.id}`}
-                class="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
-              >
-                <span class="font-mono">{pn.next}</span>
-                <span>→</span>
-              </a>
-            ) : (
-              <span />
-            )}
-          </nav>
-        </div>
-      );
-    })
-  }
+          ) : (
+            <span />
+          )}
+          <a
+            href={`${docsBase}/issues?p=${p.id}`}
+            class="text-sm text-primary hover:text-primary/80 transition-colors"
+          >
+            All issues →
+          </a>
+          {pn.next ? (
+            <a
+              href={`${docsBase}/issues/${pn.next}?p=${p.id}`}
+              class="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <span class="font-mono">{pn.next}</span>
+              <span>→</span>
+            </a>
+          ) : (
+            <span />
+          )}
+        </nav>
+      </div>
+    );
+  })}
 </DocsLayoutStandalone>
 
 <script is:inline define:vars={{ defaultProvider }}>

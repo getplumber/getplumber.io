@@ -1,7 +1,8 @@
 ---
 /**
  * Full-width note banner from the Figma home page: the pixel shield (the docs message icon,
- * review of 2026-11-25) 8px before the text, teal tint, 8px radius.
+ * review of 2026-11-25) 8px before the text, 8px radius, the note fill and stroke: #09C3C3 at
+ * 12 and 50 percent in the light theme (HOME-White), 5 and 20 percent in the dark one.
  * "strong" renders in the alert red, as in "Your pipeline is green. It's also leaking.",
  * and moves to a new line as one piece when it does not fit after the text.
  */
@@ -19,7 +20,7 @@ const { text, strong, size = "md", class: className } = Astro.props;
 
 <p
   class:list={[
-    "border-accent-20 bg-primary-500/5 rounded-r8 flex flex-wrap items-center justify-center gap-2 border px-8 py-4 text-center",
+    "border-accent-20 rounded-r8 bg-(--note-fill) flex flex-wrap items-center justify-center gap-2 border px-8 py-4 text-center",
     className,
   ]}
 >

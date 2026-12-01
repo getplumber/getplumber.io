@@ -26,22 +26,53 @@
 
 @layer base {
   :root {
-    /* starwind component variables, light mode (derived from the dark Figma palette) */
-    --background: var(--color-base-50);
-    --foreground: var(--color-base-950);
+    /* light theme: the Figma "-White" frames (HOME-White, About us-White, Blog-White,
+       Docs_White), paired layer by layer with the dark frames on 2026-11-27. White page,
+       #2F2F2F text, #6D6D6D muted text and #6D6D6D strokes and fills where the dark frames
+       use #5C6262; eyebrows and text links turn #2F2F2F (accent text fails contrast on
+       white), links keep a 2px accent underline. Sections the frames keep dark carry the
+       .dark class. */
+    /* every glyph of the pixel font (HaxrCorp 4089) ends on a blank pixel column, 1/16em,
+       and the labels track at 0.02em: a boxed label (chip, filter, badge) takes this off
+       its right padding so the letters sit centred in the box (review of 2026-12-01). The
+       em resolves on the element that uses it. */
+    --pixel-tail: calc(0.0625em + 0.02em);
+    --color-tint-5: rgba(109, 109, 109, 0.05);
+    --color-tint-10: rgba(109, 109, 109, 0.05);
+    --color-tint-25: rgba(109, 109, 109, 0.35);
+    --color-accent-20: rgba(9, 195, 195, 0.5);
+    --color-accent-25: rgba(9, 195, 195, 0.5);
+    --stroke-muted: rgba(109, 109, 109, 0.35);
+    --stroke-strong: rgba(109, 109, 109, 0.35);
+    --fill-muted: rgba(109, 109, 109, 0.05);
+    --fill-muted-hover: rgba(109, 109, 109, 0.1);
+    --surface-alt: #f8f8f8;
+    --dim-foreground: #6d6d6d;
+    --soft-foreground: #2f2f2f;
+    --label-foreground: #2f2f2f;
+    --faint-foreground: rgba(109, 109, 109, 0.75);
+    --fill-selected: rgba(109, 109, 109, 0.08);
+    --note-fill: rgba(9, 195, 195, 0.12);
+    --note-stroke: rgba(9, 195, 195, 0.5);
+    --card-fill: transparent;
+    --card-fill-hover: rgba(109, 109, 109, 0.05);
+    --button-stroke: rgba(47, 47, 47, 0.5);
+
+    --background: #ffffff;
+    --foreground: #2f2f2f;
     --card: var(--color-tint-5);
-    --card-foreground: var(--color-base-950);
-    --popover: var(--color-base-50);
-    --popover-foreground: var(--color-base-950);
-    --primary: var(--color-primary-800);
-    --primary-foreground: var(--color-base-50);
-    --secondary: var(--color-base-600);
-    --secondary-foreground: var(--color-base-50);
+    --card-foreground: #2f2f2f;
+    --popover: #ffffff;
+    --popover-foreground: #2f2f2f;
+    --primary: var(--color-primary-500);
+    --primary-foreground: var(--color-base-950);
+    --secondary: #2f2f2f;
+    --secondary-foreground: #ffffff;
     --muted: var(--color-tint-5);
-    --muted-foreground: var(--color-base-600);
+    --muted-foreground: #6d6d6d;
     --accent: var(--color-tint-10);
-    --accent-foreground: var(--color-base-950);
-    --accent-text: var(--color-primary-800);
+    --accent-foreground: #2f2f2f;
+    --accent-text: #2f2f2f;
     --info: var(--color-sky-300);
     --info-foreground: var(--color-sky-950);
     --success: var(--color-primary-200);
@@ -51,8 +82,8 @@
     --error: var(--color-danger-500);
     --error-foreground: var(--color-base-50);
     --border: var(--color-tint-25);
-    --input: var(--color-base-50);
-    --outline: var(--color-base-950);
+    --input: #ffffff;
+    --outline: #2f2f2f;
 
     --radius: 0.25rem;
 
@@ -89,7 +120,31 @@
   }
 
   .dark {
-    /* starwind dark theme config: the Figma palette as designed */
+    /* dark theme: the Figma palette as designed (NEW-HOME, About us, Blog-Black,
+       Docs_Getting-Started). The colour is set again here so a section that stays dark in
+       the light theme does not inherit the page's dark text. */
+    color: var(--foreground);
+    --color-tint-5: rgba(92, 98, 98, 0.05);
+    --color-tint-10: rgba(92, 98, 98, 0.1);
+    --color-tint-25: rgba(92, 98, 98, 0.25);
+    --color-accent-20: rgba(9, 195, 195, 0.2);
+    --color-accent-25: rgba(9, 195, 195, 0.25);
+    --stroke-muted: color-mix(in srgb, var(--color-base-400) 25%, transparent);
+    --stroke-strong: rgba(92, 98, 98, 0.5);
+    --fill-muted: color-mix(in srgb, var(--color-base-400) 5%, transparent);
+    --fill-muted-hover: color-mix(in srgb, var(--color-base-400) 10%, transparent);
+    --surface-alt: var(--color-base-950);
+    --dim-foreground: var(--color-base-600);
+    --soft-foreground: var(--color-base-200);
+    --label-foreground: var(--color-base-400);
+    --faint-foreground: var(--color-base-400);
+    --fill-selected: var(--color-tint-25);
+    --note-fill: rgba(9, 195, 195, 0.05);
+    --note-stroke: rgba(9, 195, 195, 0.25);
+    --card-fill: var(--color-tint-5);
+    --card-fill-hover: var(--color-tint-10);
+    --button-stroke: var(--color-base-400);
+
     --background: var(--color-base-950);
     --foreground: var(--color-base-50);
     --card: var(--color-tint-5);
@@ -264,28 +319,30 @@
   }
 
   /* Text link with a pixel chevron (Figma "Learn more", "View on GitHub", "All install
-     methods"): accent colour, Regular weight, the label trimmed to its cap height like the
-     Figma text box (text-box), 8px before the 8 x 14.4 pixel chevron (see .chevron), 10px
-     of padding then a 1px underline under the whole text + chevron block
-     (rule from the review of 2026-11-18), drawn on hover and focus only. Browsers without text-box keep the full line box,
+     methods", "Details"): accent text colour, Medium weight, the label trimmed to its cap
+     height like the Figma text box (text-box), 8px before the 8 x 14.4 pixel chevron (see
+     .chevron), 10px of padding then a 2px accent underline under the whole text + chevron
+     block (rules from the reviews of 2026-11-18 and 2026-12-01), drawn on hover and focus
+     only. Browsers without text-box keep the full line box,
      so the underline sits a few pixels lower there. */
   .link-arrow {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
     padding-bottom: 10px;
-    /* the underline shows on hover and keyboard focus only; its 1px stays reserved so
+    /* the underline shows on hover and keyboard focus only: 2px of accent blue under
+       Medium text (Docs_White "Details", review of 2026-12-01); its 2px stay reserved so
        the link never shifts */
-    border-bottom: 1px solid transparent;
+    border-bottom: 2px solid transparent;
     color: var(--accent-text);
-    font-weight: 400;
+    font-weight: 500;
     line-height: 1.4;
     text-decoration: none;
     transition: border-color 200ms ease;
   }
   .link-arrow:hover,
   .link-arrow:focus-visible {
-    border-bottom-color: currentColor;
+    border-bottom-color: var(--color-primary-500);
   }
   .link-arrow > span,
   .link-trim {
@@ -377,18 +434,18 @@
   }
   /* Figma card: darker grey at 5 percent over the page, 25 percent stroke, 10 percent on hover. */
   .card-tint {
-    background-color: var(--color-tint-5);
+    background-color: var(--card-fill);
     border: 1px solid var(--color-tint-25);
   }
   .card-tint-hover:hover {
-    background-color: var(--color-tint-10);
+    background-color: var(--card-fill-hover);
   }
   .stroke-tint {
     border-color: var(--color-tint-25);
   }
   /* Figma rule under the blog filters, featured tag row, list rows: #8D9596 at 25 percent */
   .stroke-muted {
-    border-color: color-mix(in srgb, var(--color-base-400) 25%, transparent);
+    border-color: var(--stroke-muted);
   }
 
   /* Alternating section backgrounds (legacy landing page, removed with the old sections). */
@@ -453,7 +510,7 @@
     width: 6px;
     height: 6px;
     flex: none;
-    background-color: var(--color-primary-500);
+    background-color: var(--accent-text);
     animation: eyebrow-dot-blink 2s steps(1, end) infinite;
   }
   @keyframes eyebrow-dot-blink {
@@ -474,18 +531,19 @@
   }
   .reveal-ready [data-reveal].is-visible {
     opacity: 1;
-    transition: opacity 1100ms ease;
+    transition: opacity 800ms ease;
     transition-delay: var(--reveal-delay, 0ms);
   }
-  /* children of a stagger group fade in one after the other, left to right; a group can
-     slow down with --reveal-step (gap between children) and --reveal-duration (each fade) */
+  /* children of a stagger group fade in one after the other, left to right, in a quick
+     rhythm (review of 2026-12-01: 150ms apart, 600ms fades); a group can space its children
+     out with --reveal-step (gap between children) and --reveal-duration (each fade) */
   .reveal-ready [data-reveal-stagger] > * {
     opacity: 0;
   }
   .reveal-ready [data-reveal-stagger].is-visible > * {
     opacity: 1;
-    transition: opacity var(--reveal-duration, 850ms) ease;
-    transition-delay: calc(var(--reveal-base, 0ms) + var(--reveal-step, 280ms) * var(--i, 0));
+    transition: opacity var(--reveal-duration, 600ms) ease;
+    transition-delay: calc(var(--reveal-base, 0ms) + var(--reveal-step, 150ms) * var(--i, 0));
   }
 
   @media (prefers-reduced-motion: reduce) {

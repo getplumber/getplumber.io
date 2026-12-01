@@ -1,7 +1,7 @@
 /**
  * Expressive Code frames in docs and blog content: the Figma terminal look (tint
- * surface, 15px radius, a 71px header with the ">_ Terminal" label, a Copy chip with the
- * Tabler copy icon). Unlayered so these win over the plugin's own (unlayered) styles;
+ * surface, 8px radius, a 71px header with the ">_ Terminal" label, a Copy chip with the
+ * pixel copy icon). Unlayered so these win over the plugin's own (unlayered) styles;
  * the repeated .frame class outranks the plugin's `.frame.has-title:not(.is-terminal)`
  * selectors. The colours and metrics of the frame itself come from the styleOverrides
  * in ec.config.mjs. One nested block: the content scopes are listed once, at the top.
@@ -21,7 +21,7 @@
     font-weight: 400;
     line-height: 1.4;
     letter-spacing: 0;
-    color: var(--muted-foreground);
+    color: var(--label-foreground);
   }
   .frame.is-terminal .header::before {
     display: none;
@@ -52,9 +52,10 @@
     content: "Terminal";
   }
 
-  /* copy control: a 22px chip with the Tabler copy icon and a pixel "COPY" label, centred
-     in the header and always visible there; headerless frames show it on hover (Figma node
-     2556:5430) */
+  /* copy control: a 22px chip (8px by 4px of padding with the stroke, 4px radius, like every
+     chip in Docs_White) with the 12px pixel copy icon (Figma Pixel_Icons) and a pixel
+     "COPY" label, centred in the header and always visible there; headerless frames show it
+     on hover (Figma node 2556:5430) */
   .copy {
     top: 1rem;
     inset-inline-end: 1rem;
@@ -77,11 +78,13 @@
     width: auto;
     height: 22px;
     margin: 0;
-    padding: 0 0.5rem;
+    /* less on the right: the pixel label's trailing blank (--pixel-tail in global.css),
+       taken at the 1.125rem size of the ::after label, not the button's own size */
+    padding: 0 calc(7px - 0.0825 * 1.125rem) 0 7px;
     border: 1px solid var(--color-tint-25);
-    border-radius: 6px;
+    border-radius: 4px;
     background: transparent;
-    color: var(--muted-foreground);
+    color: var(--label-foreground);
     opacity: 1;
     transition:
       color 150ms ease,
@@ -95,14 +98,14 @@
     position: static;
     inset: auto;
     display: block;
-    width: 10px;
-    height: 10px;
+    width: 12px;
+    height: 12px;
     border: 0;
     opacity: 1;
     background-color: currentColor;
-    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 9.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667l0 -8.666'/%3E%3Cpath d='M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1'/%3E%3C/svg%3E")
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black' shape-rendering='crispEdges'%3E%3Crect x='8' y='6' width='12' height='2'/%3E%3Crect x='4' y='2' width='12' height='2'/%3E%3Crect x='6' y='8' width='2' height='12'/%3E%3Crect x='2' y='4' width='2' height='12'/%3E%3Crect x='8' y='20' width='12' height='2'/%3E%3Crect x='20' y='8' width='2' height='12'/%3E%3Crect x='16' y='4' width='2' height='2'/%3E%3Crect x='4' y='16' width='2' height='2'/%3E%3C/svg%3E")
       center / contain no-repeat;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 9.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667l0 -8.666'/%3E%3Cpath d='M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1'/%3E%3C/svg%3E")
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black' shape-rendering='crispEdges'%3E%3Crect x='8' y='6' width='12' height='2'/%3E%3Crect x='4' y='2' width='12' height='2'/%3E%3Crect x='6' y='8' width='2' height='12'/%3E%3Crect x='2' y='4' width='2' height='12'/%3E%3Crect x='8' y='20' width='12' height='2'/%3E%3Crect x='20' y='8' width='2' height='12'/%3E%3Crect x='16' y='4' width='2' height='2'/%3E%3Crect x='4' y='16' width='2' height='2'/%3E%3C/svg%3E")
       center / contain no-repeat;
   }
   .copy button::after {

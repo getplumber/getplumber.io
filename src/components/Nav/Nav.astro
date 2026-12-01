@@ -3,6 +3,7 @@ import Button from "@components/Button/Button.astro";
 import MobileNav from "@components/Nav/MobileNav/MobileNav.astro";
 import NavLink from "@components/Nav/NavLink.astro";
 import SiteLogo from "@components/SiteLogo/SiteLogo.astro";
+import ThemeToggle from "@components/ThemeToggle/ThemeToggle.astro";
 import { navCtas } from "@config/en/navData.json";
 import { getLocaleFromUrl } from "@js/localeUtils";
 import { PLUMBER_GITHUB_REPO_URL } from "@js/plumberGithubRepo";
@@ -14,6 +15,9 @@ const navData = getTranslatedData("navData", currLocale);
 // items flagged "hidden" stay in the data until their page exists
 const navItems = navData.filter((item) => !("hidden" in item && item.hidden));
 const isDocs = Astro.url.pathname.startsWith("/docs");
+// the home page opens on the dark hero: the navbar is transparent and dark over it, then the
+// same bar as the other pages (white in the light theme) once the hero has scrolled under it
+const isHome = Astro.url.pathname === "/";
 ---
 
 <section
@@ -21,7 +25,11 @@ const isDocs = Astro.url.pathname.startsWith("/docs");
   class:list={[
     "fixed top-0 left-0 z-30 w-full border-b transition-all duration-300",
     // docs pages always get an opaque background so content never shows through
-    isDocs ? "bg-background/80 border-foreground/10 backdrop-blur" : "navbar--initial",
+    isDocs
+      ? "bg-background/80 border-foreground/10 backdrop-blur"
+      : isHome
+        ? "navbar--over-hero dark"
+        : "navbar--initial",
   ]}
 >
   <div class:list={[isDocs ? "docs-site-container" : "home-container"]}>
@@ -40,7 +48,8 @@ const isDocs = Astro.url.pathname.startsWith("/docs");
 
       <!-- desktop actions -->
       <div class="nav:flex ml-auto hidden items-center gap-4">
-        {/* theme toggle hidden while the site is dark only (review of 2026-10-27) */}
+        <!-- 24px to the GitHub icon, and 24px from it to the CTAs (Figma) -->
+        <ThemeToggle class="mr-2" />
         <a
           href={PLUMBER_GITHUB_REPO_URL}
           target="_blank"
@@ -66,7 +75,8 @@ const isDocs = Astro.url.pathname.startsWith("/docs");
       </div>
 
       <!-- mobile nav menu, only load on small screens where it is visible -->
-      <div class="nav:hidden ml-auto flex items-center">
+      <div class="nav:hidden ml-auto flex items-center gap-4">
+        <ThemeToggle />
         <MobileNav />
       </div>
     </header>
@@ -86,15 +96,35 @@ const isDocs = Astro.url.pathname.startsWith("/docs");
     @apply bg-background;
     border-color: var(--color-tint-25);
   }
+
+  /* home page, over the dark hero: no fill and no rule, but the same frosted blur as the
+     solid bar, so the hero copy scrolling under the links never reads through sharp */
+  .navbar--over-hero {
+    @apply backdrop-blur;
+    background-color: transparent;
+    border-color: transparent;
+  }
 </style>
 
 {/* script on scrolldown to make navbar translucent and frosted */}
 <script>
   let navbar: HTMLElement | null;
 
+  let hero: HTMLElement | null;
+
   function scrollHandler() {
     if (navbar) {
       const isDocsPage = window.location.pathname.startsWith("/docs");
+
+      // home page: transparent and dark while the hero is under the navbar
+      if (hero) {
+        const overHero = hero.getBoundingClientRect().bottom > navbar.offsetHeight;
+        navbar.classList.toggle("navbar--over-hero", overHero);
+        navbar.classList.toggle("dark", overHero);
+        navbar.classList.toggle("navbar--scrolled", !overHero);
+        navbar.classList.remove("navbar--initial");
+        return;
+      }
 
       if (window.scrollY > 50) {
         if (!isDocsPage) {
@@ -112,7 +142,9 @@ const isDocs = Astro.url.pathname.startsWith("/docs");
 
   function initNav() {
     navbar = document.getElementById("nav");
+    hero = window.location.pathname === "/" ? document.getElementById("hero") : null;
     window.addEventListener("scroll", scrollHandler, { passive: true });
+    scrollHandler();
   }
 
   // runs on initial page load

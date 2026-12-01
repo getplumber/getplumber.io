@@ -1,9 +1,13 @@
 ---
-import logo from "@images/nav-logo.svg";
-import logoDark from "@images/site-logo-dark.svg";
+/**
+ * Navbar logo: the Figma navbar logo (Group 38778, 149.83 x 19), 19px tall in both themes as on
+ * production. The pixel mark keeps its teal tones; the wordmark letters take the text colour
+ * (currentColor): #F2F3F3 on dark, #2F2F2F on light (Docs_White, Blog-White), and light again
+ * inside the always-dark home navbar. Inlined so currentColor applies.
+ */
+import NavLogo from "@images/nav-logo.svg";
 import { getLocaleFromUrl } from "@js/localeUtils";
 import { getTranslatedData } from "@js/translationUtils";
-import { Image } from "astro:assets";
 
 import { getLocalizedRoute } from "@/docs/js/translationUtils";
 
@@ -12,27 +16,9 @@ const siteData = getTranslatedData("siteData", currLocale);
 ---
 
 <a
-  class="primary-focus flex items-center align-middle"
+  class="primary-focus text-foreground flex items-center align-middle"
   href={getLocalizedRoute(currLocale)}
   aria-label={`${siteData.name} - Go to homepage`}
 >
-  {/* Dark theme: nav-logo.svg, the Figma navbar logo (Group 38778, 149.83 x 19) */}
-  <Image
-    src={logo}
-    alt="Plumber logo"
-    loading="eager"
-    class="hidden h-[19px] w-auto dark:block"
-    aria-hidden="true"
-    fetchpriority="high"
-  />
-  {/* Light theme: site-logo-dark.svg */}
-  <Image
-    src={logoDark}
-    alt="Plumber logo"
-    loading="eager"
-    class="my-2 block h-6 w-auto dark:hidden"
-    aria-hidden="true"
-    fetchpriority="high"
-  />
-  <!-- <div class="text-2xl">{siteData.name}</div> -->
+  <NavLogo class="block h-[19px] w-auto" aria-hidden="true" />
 </a>

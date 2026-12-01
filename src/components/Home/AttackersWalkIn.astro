@@ -18,7 +18,7 @@ import SectionHeading from "./SectionHeading.astro";
 const flaggedLines = attackers.yaml.filter((line) => line.flag);
 ---
 
-<section id="attackers" class="bg-background">
+<section id="attackers" class="bg-surface-alt">
   <div class="home-container flex flex-col gap-16 pt-20 pb-16 lg:gap-[88px] lg:pt-[140px] lg:pb-[88px]">
     <div data-reveal>
       <SectionHeading
@@ -32,13 +32,15 @@ const flaggedLines = attackers.yaml.filter((line) => line.flag);
     </div>
 
     <div class="flex flex-col gap-16 lg:gap-[88px]">
-      <ul class="grid gap-8 md:grid-cols-2" data-reveal-stagger style="--reveal-step: 350ms;">
+      <ul class="grid gap-8 md:grid-cols-2" data-reveal-stagger>
         {attackers.stats.map((stat) => (
           <li class="stat dash-l dash-accent flex flex-wrap items-start gap-6 py-6 pl-6">
             <span class="stat__value h2 text-foreground">{stat.value}</span>
             <span class="stat__text flex flex-col gap-2">
               <span class="body text-foreground">{stat.label}</span>
-              {stat.source && <span class="eyebrow text-base-500">{stat.source}</span>}
+              {stat.source && (
+                <span class="eyebrow text-muted-foreground dark:text-base-500">{stat.source}</span>
+              )}
             </span>
           </li>
         ))}
@@ -51,13 +53,13 @@ const flaggedLines = attackers.yaml.filter((line) => line.flag);
   </div>
 </section>
 
-<section id="workflow" class="bg-background" aria-label="Annotated workflow file">
+<section id="workflow" class="bg-surface-alt" aria-label="Annotated workflow file">
   <div class="home-container pb-20 lg:pb-[140px]" data-reveal>
     <div class="grid gap-8 lg:grid-cols-[minmax(0,919fr)_371fr]" data-workflow>
-      <figure class="card-tint rounded-r8 overflow-hidden">
+      <figure class="stroke-tint rounded-r8 bg-background dark:bg-tint-5 overflow-hidden border">
         <figcaption class="stroke-tint flex flex-wrap items-center justify-between gap-3 border-b px-6 py-4">
-          <span class="body-xs text-base-600 dark:text-base-300">{attackers.file}</span>
-          <span class="border-danger-25 bg-danger-10 rounded-r4 subtitle-pixel text-danger-500/75 inline-flex items-center gap-2 border px-2 py-1.5">
+          <span class="body-xs text-muted-foreground dark:text-base-300">{attackers.file}</span>
+          <span class="border-danger-25 bg-danger-10 rounded-r4 subtitle-pixel text-danger-500/75 inline-flex items-center gap-2 border py-1.5 pr-[calc(8px-var(--pixel-tail))] pl-2">
             <span aria-hidden="true">x</span>
             {attackers.issuesBadge}
           </span>
@@ -71,12 +73,18 @@ const flaggedLines = attackers.yaml.filter((line) => line.flag);
               ]}
               data-flag={line.flag || undefined}
             >
-              <span class="text-base-500 w-12 shrink-0 pr-[18px] text-right select-none">
+              <span class="text-muted-foreground dark:text-base-500 w-12 shrink-0 pr-[18px] text-right select-none">
                 {line.n}
               </span>
               <span class="text-muted-foreground">{line.key}</span>
               {line.value && (
-                <span class={line.flag ? "text-danger-300" : "text-foreground/90"}>
+                <span
+                  class={
+                    line.flag
+                      ? "text-danger-500 dark:text-danger-300"
+                      : "text-foreground dark:text-foreground/90"
+                  }
+                >
                   {line.value}
                 </span>
               )}
@@ -97,19 +105,19 @@ const flaggedLines = attackers.yaml.filter((line) => line.flag);
       >
         {attackers.callouts.map((callout, i) => (
           <li
-            class="callout dash-l primary-focus flex cursor-pointer flex-col gap-4 pt-4 pb-8 pl-4"
+            class="callout dash-l primary-focus flex cursor-pointer flex-col gap-4 pt-6 pb-8 pl-6"
             data-flag={flaggedLines[i]?.flag ?? i + 1}
             role="tab"
             tabindex="0"
             aria-selected={i === 0 ? "true" : "false"}
           >
-            <span class="flex items-start gap-3">
+            <span class="flex items-start gap-4">
               <span class="issue-badge">{flaggedLines[i]?.flag ?? i + 1}</span>
               <span class="subtitle text-foreground max-w-[234px] leading-[21px]">
                 {callout.title}
               </span>
             </span>
-            <span class="body-sm text-base-600 dark:text-base-300 max-w-[259px] pl-[33px]">
+            <span class="body-sm text-muted-foreground dark:text-base-300 max-w-[259px] pl-[37px]">
               {callout.text}
             </span>
           </li>
@@ -166,11 +174,18 @@ const flaggedLines = attackers.yaml.filter((line) => line.flag);
     font-size: 22px;
     line-height: 0.8;
     padding-top: 2px;
+    /* centring the glyph box would leave the digit half a pixel column left of centre:
+       the pixel font ends every glyph on a blank 1/16em column (no tracking here) */
+    padding-left: 0.0625em;
     flex: none;
   }
 
   /* callouts rest muted; the active finding (first at rest, hovered or clicked) takes the
-     red tint */
+     red tint. Light theme (HOME-White): the resting stroke is the alert red at 25 percent,
+     grey in the dark one */
+  :root:not(.dark) .callout:not(.is-active) {
+    --dash-color: var(--color-danger-25);
+  }
   .callout {
     transition:
       background-color 250ms ease,

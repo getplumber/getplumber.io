@@ -1,5 +1,5 @@
 ---
-import ArrowUpRight from "@tabler/icons/outline/arrow-up-right.svg";
+import { Icon } from "astro-icon/components";
 
 import type { navLinkItem } from "@/docs/config/types/configDataTypes";
 import { getLocaleFromUrl } from "@/docs/js/localeUtils";
@@ -51,9 +51,11 @@ const currentPath = comparePathsWithTrailingSlash(Astro.url.pathname, actualLink
       "docs-nav__link--base": !currentPath,
     },
   ]}
-  {...newTab && { target: "_blank", rel: "noopener noreferrer" }}
+  {...(newTab && { target: "_blank", rel: "noopener noreferrer" })}
   aria-label={text}
 >
   {text}
-  {newTab && <ArrowUpRight class="absolute top-1.5 -right-0.5 size-2.5" aria-hidden="true" />}
+  {newTab && (
+    <Icon name="pixel/external-link" class="absolute top-1 -right-1 size-3" aria-hidden="true" />
+  )}
 </a>

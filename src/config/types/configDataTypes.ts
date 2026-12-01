@@ -97,7 +97,7 @@ export interface FooterColumn {
 export interface SocialLink {
   text: string;
   link: string;
-  icon: string; // icon name in src/icons, e.g. "tabler/brand-github"
+  icon: string; // icon name in src/icons, e.g. "social/github"
 }
 
 // --------------------------------------------------------

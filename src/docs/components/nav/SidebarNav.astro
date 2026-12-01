@@ -380,7 +380,7 @@ for (const id of sections) {
       if (entry.group) {
         return (
           <div class="flex flex-col gap-4">
-            <p class="eyebrow text-muted-foreground">{entry.group}</p>
+            <p class="eyebrow text-label-foreground">{entry.group}</p>
             <div class="flex flex-col gap-1">
               {entry.ids.map((section) => {
                 // Pages marked grouped:false lift out of the section's sub-list
@@ -464,7 +464,7 @@ for (const id of sections) {
       if (entry.singles) {
         return (
           <div class="flex flex-col gap-4">
-            <p class="eyebrow text-muted-foreground">{SINGLES_GROUP_LABEL}</p>
+            <p class="eyebrow text-label-foreground">{SINGLES_GROUP_LABEL}</p>
             <ul class="flex flex-col gap-1">
               {entry.ids.map((section) => {
                 const doc = docsBySection[section][0];
@@ -525,7 +525,7 @@ for (const id of sections) {
             open={isOpen}
           >
             <summary class="docs-primary-focus flex cursor-pointer list-none items-center justify-between gap-3">
-              <span class="eyebrow text-muted-foreground">{sectionTitle}</span>
+              <span class="eyebrow text-label-foreground">{sectionTitle}</span>
               <span class="sidebar-disclosure__chevron" aria-hidden="true" />
             </summary>
             {sectionLinks}
@@ -534,7 +534,7 @@ for (const id of sections) {
       }
       return (
         <div class="flex flex-col gap-4">
-          <p class="eyebrow text-muted-foreground">{sectionTitle}</p>
+          <p class="eyebrow text-label-foreground">{sectionTitle}</p>
           {sectionLinks}
         </div>
       );

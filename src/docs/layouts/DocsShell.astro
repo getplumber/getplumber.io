@@ -48,7 +48,7 @@ const hasToc = headings.length > 0;
     >
       <mobile-docs-controls class="bg-background/90 stroke-tint relative flex border-b backdrop-blur">
         <details class="mobile-nav-dropdown md:hidden">
-          <summary class="subtitle-pixel text-muted-foreground cursor-pointer list-none px-4 py-4">
+          <summary class="subtitle-pixel text-label-foreground cursor-pointer list-none px-4 py-4">
             Menu
           </summary>
           <nav class="bg-background stroke-tint absolute top-full right-0 left-0 z-10 max-h-[70vh] overflow-y-auto border-b px-4 pt-4 pb-6">
@@ -59,7 +59,7 @@ const hasToc = headings.length > 0;
         {hasToc && <div class="bg-tint-25 my-auto h-5 w-px md:hidden" aria-hidden="true" />}
         {hasToc && (
           <details class="mobile-nav-dropdown">
-            <summary class="subtitle-pixel text-muted-foreground cursor-pointer list-none px-4 py-4">
+            <summary class="subtitle-pixel text-label-foreground cursor-pointer list-none px-4 py-4">
               On this page
             </summary>
             <nav class="bg-background stroke-tint absolute top-full right-0 left-0 z-10 flex flex-col border-b px-4 pt-2 pb-4">

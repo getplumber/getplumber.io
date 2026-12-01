@@ -1,7 +1,8 @@
 ---
 /**
  * Docs card (Figma Docs_Getting-Started_OK, re-measured on 2026-11-18): a bordered card with
- * 8px corners and the #5C6262 5% fill over its whole height (review of 2026-11-27), 218px
+ * 8px corners and the #5C6262 5% fill over its whole height (review of 2026-11-27; the light
+ * theme, Docs_White, fills the header only, #6D6D6D at 5%, and leaves the body white), 218px
  * tall when it has no icon (the "Go further" cards), a 71px header (24px padding; a 16/140 Medium title, or a 16px icon and a 14/140 title for the provider
  * cards; an optional pixel env chip on the right), then a 24px-padded body with the 14/140
  * grey text and, 32px lower, the chevron links (14px, accent, 8 x 14.4 pixel chevron 8px
@@ -16,7 +17,7 @@ import { Icon } from "astro-icon/components";
 
 interface Props {
   title: string;
-  /** astro-icon name shown before the title, e.g. "tabler/brand-github" */
+  /** astro-icon name shown before the title, e.g. "social/github" */
   icon?: string;
   /** monospace chip shown at the right of the header, e.g. an env var name */
   badge?: string;
@@ -45,7 +46,7 @@ const {
   <a
     href={href}
     class:list={[
-      "docs-card docs-card--link not-content stroke-tint bg-tint-5 flex items-center gap-4 border p-[23px] no-underline transition-colors duration-150",
+      "docs-card docs-card--link not-content stroke-tint dark:bg-tint-5 flex items-center gap-4 border p-[23px] no-underline transition-colors duration-150",
       className,
     ]}
   >
@@ -57,7 +58,7 @@ const {
     <span class="flex min-w-0 flex-1 flex-col gap-0.5">
       {eyebrow && (
         <span class="flex h-[22px] items-center">
-          <span class="docs-card__eyebrow pixel-label-sm text-muted-foreground">{eyebrow}</span>
+          <span class="docs-card__eyebrow pixel-label-sm text-label-foreground">{eyebrow}</span>
         </span>
       )}
       <span class="flex h-[22px] items-center">
@@ -75,12 +76,12 @@ const {
 ) : (
   <div
     class:list={[
-      "docs-card not-content stroke-tint bg-tint-5 flex flex-col overflow-hidden rounded-[8px] border",
+      "docs-card not-content stroke-tint dark:bg-tint-5 flex flex-col overflow-hidden rounded-[8px] border",
       !icon && "md:min-h-[218px]",
       className,
     ]}
   >
-    <div class="stroke-tint flex min-h-[71px] items-center justify-between gap-6 border-b p-6">
+    <div class="stroke-tint bg-tint-5 dark:bg-transparent flex min-h-[71px] items-center justify-between gap-6 border-b p-6">
       <span
         class:list={[
           "text-foreground flex items-center gap-2",
@@ -113,13 +114,15 @@ const {
 <style is:global>
   /* Figma env chip (Frame 38898): 22px tall, #8D9596 at 5% with a 25% stroke, 4px radius,
      the 18px pixel label in grey */
+  /* 8px by 4px with the stroke; the right padding gives back the pixel font's trailing
+     blank (--pixel-tail in global.css) so the letters sit centred */
   .docs-card__badge {
     flex: none;
-    padding: 3px 7px;
-    border: 1px solid color-mix(in srgb, var(--color-base-400) 25%, transparent);
+    padding: 3px calc(7px - var(--pixel-tail)) 3px 7px;
+    border: 1px solid var(--stroke-muted);
     border-radius: 4px;
-    background-color: color-mix(in srgb, var(--color-base-400) 5%, transparent);
-    color: var(--color-base-400);
+    background-color: var(--fill-muted);
+    color: var(--label-foreground);
     font-family: var(--font-pixel);
     font-size: 1.125rem;
     line-height: 14px;
@@ -152,7 +155,7 @@ const {
     position: relative;
     margin: 0;
     padding-left: 14px;
-    color: var(--color-base-400);
+    color: var(--muted-foreground);
   }
   .docs-card__content ul > li::before {
     content: "";
@@ -161,7 +164,7 @@ const {
     top: 5px;
     width: 6px;
     height: 6px;
-    background-color: var(--color-base-400);
+    background-color: var(--muted-foreground);
   }
   .docs-card__content ul > li:first-child::before {
     background-color: var(--color-primary-500);

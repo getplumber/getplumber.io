@@ -56,42 +56,31 @@ const pricingData: pricingItem = {
 
         <!-- <hr class="mt-8 border-base-300 dark:border-base-600/60" /> -->
         <ul class="mt-6 grid gap-4 sm:grid-cols-2">
-          {
-            pricingData.features.map((feature) => (
-              <li class="flex items-center">
-                <Icon
-                  name="tabler/check"
-                  class="text-primary-600 dark:text-primary-400 h-5 w-5"
-                  aria-hidden="true"
-                />
-                <span class="ml-2 inline">{feature}</span>
-              </li>
-            ))
-          }
+          {pricingData.features.map((feature) => (
+            <li class="flex items-center">
+              <Icon
+                name="pixel/check"
+                class="text-primary-600 dark:text-primary-400 h-5 w-5"
+                aria-hidden="true"
+              />
+              <span class="ml-2 inline">{feature}</span>
+            </li>
+          ))}
         </ul>
       </div>
       <!-- Pricing card -->
-      <div
-        class="from-primary-400 to-base-300 dark:from-primary-500 dark:to-base-600/60 relative mx-auto h-full w-full overflow-hidden rounded-2xl bg-gradient-to-br to-40% md:col-span-2"
-      >
+      <div class="from-primary-400 to-base-300 dark:from-primary-500 dark:to-base-600/60 relative mx-auto h-full w-full overflow-hidden rounded-2xl bg-gradient-to-br to-40% md:col-span-2">
         <div class="relative h-full p-px">
-          <div
-            class="bg-primary-100 dark:bg-base-800 relative z-10 flex h-full flex-col overflow-hidden rounded-[calc(1rem-1px)]"
-          >
+          <div class="bg-primary-100 dark:bg-base-800 relative z-10 flex h-full flex-col overflow-hidden rounded-[calc(1rem-1px)]">
             <!-- inside card glow -->
             <div
               class="bg-primary-300/40 dark:bg-primary-600/20 absolute top-0 left-0 -z-10 mx-auto aspect-square w-full max-w-7xl -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl"
               aria-hidden="true"
-            >
-            </div>
+            ></div>
 
             <!-- card content -->
-            <div
-              class="mx-auto flex h-full w-full max-w-xs flex-col justify-center px-6 py-10 text-center"
-            >
-              <h3 class="text-lg">
-                {pricingData.description}
-              </h3>
+            <div class="mx-auto flex h-full w-full max-w-xs flex-col justify-center px-6 py-10 text-center">
+              <h3 class="text-lg">{pricingData.description}</h3>
 
               <p class="mt-6 flex flex-wrap items-end justify-center">
                 <span class="text-primary-600 dark:text-primary-400 text-5xl font-semibold">
@@ -100,7 +89,9 @@ const pricingData: pricingItem = {
                 <span class="text-3xl">/mo</span>
               </p>
               <div class="mt-12">
-                <Button variant="primary" href={"/signup"}>Get Started</Button>
+                <Button variant="primary" href={"/signup"}>
+                  Get Started
+                </Button>
               </div>
             </div>
           </div>

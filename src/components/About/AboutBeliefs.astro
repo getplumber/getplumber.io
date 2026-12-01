@@ -9,23 +9,30 @@
  * 92px pixel number, 24px, the 18/110 Regular title, 24px, the 16/24 text on 280px, or, for
  * the last card, the "View on GitHub" chevron link under it. Below lg the cards go two then
  * one per row.
+ * Light theme (About us-White): the whole section stays dark, the band loses its accent fill
+ * (see the styles) and the section closes 140px under the rules.
  */
 import { aboutBeliefs as data } from "@config/en/aboutData.json";
 import { Icon } from "astro-icon/components";
 ---
 
-<section class="mt-[120px] lg:mt-[280px]" aria-labelledby="about-beliefs-title">
+<section
+  class="dark bg-background mt-[120px] pb-20 lg:mt-[280px] lg:pb-[140px]"
+  aria-labelledby="about-beliefs-title"
+>
   <div class="about-band section-y">
     <div class="home-container flex flex-col gap-6" data-reveal>
       <p class="eyebrow about-band__eyebrow flex items-center gap-2 py-1.5">
-        <span class="about-band__dot" aria-hidden="true"></span>
+        <span class="about-band__dot bg-primary-500" aria-hidden="true"></span>
         {data.eyebrow}
       </p>
       <div class="flex flex-col gap-8 lg:gap-14">
-        <h2 id="about-beliefs-title" class="h1 about-band__title uppercase">
-          {data.title}
+        <h2 id="about-beliefs-title" class="h1 about-band__title text-muted-foreground uppercase">
+          {data.title} <span class="text-foreground">{data.titleAccent}</span>
         </h2>
-        <p class="body-lg about-band__text max-w-[973px] lg:ml-[338px]">{data.text}</p>
+        <p class="body-lg about-band__text text-muted-foreground max-w-[973px] lg:ml-[338px]">
+          {data.text}
+        </p>
       </div>
     </div>
   </div>
@@ -33,7 +40,7 @@ import { Icon } from "astro-icon/components";
   <ol
     class="home-container mt-20 grid gap-10 md:grid-cols-2 lg:mt-[140px] lg:grid-cols-[repeat(4,minmax(0,312px))] lg:justify-between lg:gap-6"
     data-reveal-stagger
-    style="--reveal-step: 700ms; --reveal-duration: 1700ms;"
+    style="--reveal-step: 300ms; --reveal-duration: 900ms;"
   >
     {data.rules.map((rule) => (
       <li class="about-rule dash-l dash-accent flex flex-col gap-6 pl-7 lg:min-h-[310px]">
@@ -61,12 +68,15 @@ import { Icon } from "astro-icon/components";
 </section>
 
 <style>
-  .about-band {
+  /* dark theme: the accent band with near-black text. The light theme (About us-White) keeps
+     the section dark with no band: accent eyebrow, grey title ending in white, grey text. */
+  :global(:root.dark) .about-band {
     background-color: var(--color-primary-500);
   }
-  .about-band__eyebrow,
-  .about-band__title,
-  .about-band__text {
+  :global(:root.dark) .about-band__eyebrow,
+  :global(:root.dark) .about-band__title,
+  :global(:root.dark) .about-band__title span,
+  :global(:root.dark) .about-band__text {
     color: var(--color-base-950);
   }
   .about-band__dot {
@@ -74,6 +84,8 @@ import { Icon } from "astro-icon/components";
     width: 6px;
     height: 6px;
     flex: none;
+  }
+  :global(:root.dark) .about-band__dot {
     background-color: var(--color-base-950);
   }
   .about-rule__number {

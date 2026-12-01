@@ -8,7 +8,7 @@ import { resolveBlogTocIcon } from "@/js/blogTocIcons";
 interface Props {
   headings: import("astro").MarkdownHeading[];
   levels?: 1 | 2 | 3; // how many levels of headers you want to show in TOC.
-  /** Map of heading slug -> astro-icon name (e.g. tabler/brand-github) */
+  /** Map of heading slug -> astro-icon name (e.g. social/github) */
   headingIcons?: Record<string, string>;
 }
 

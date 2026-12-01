@@ -67,10 +67,10 @@ const failed = status === "failed";
   data-status={status}
 >
   <div class="stroke-tint bg-tint-5 flex items-center justify-between gap-4 border-b p-6">
-    <span class="text-muted-foreground text-sm leading-[1.4]">{command}</span>
+    <span class="text-label-foreground text-sm leading-[1.4]">{command}</span>
     <span
       class:list={[
-        "font-pixel rounded-[6px] border px-2 py-1 text-lg leading-[0.8] tracking-[0.02em] uppercase",
+        "font-pixel rounded-[4px] border py-[3px] pr-[calc(7px-var(--pixel-tail))] pl-[7px] text-lg leading-[14px] tracking-[0.02em] uppercase",
         failed
           ? "border-danger-25 bg-danger-10 text-danger-500/75"
           : "border-accent-20 bg-primary-500/10 text-accent-text",
@@ -93,7 +93,7 @@ const failed = status === "failed";
             cy="79.5"
             r={radius}
             fill="none"
-            stroke="var(--color-tint-25)"
+            stroke="var(--score-track)"
             stroke-width="11"
           />
           <circle
@@ -135,7 +135,7 @@ const failed = status === "failed";
           </div>
           <div
             class="flex gap-[3px] rounded-[6px] border px-1.5 py-[3px]"
-            style="border-color: color-mix(in srgb, var(--grade) 50%, transparent)"
+            style="border-color: color-mix(in srgb, var(--grade) var(--score-band-stroke), transparent)"
             aria-hidden="true"
           >
             {cells.map((cell) => (
@@ -182,15 +182,24 @@ const failed = status === "failed";
 </div>
 
 <style>
-  /* Figma "Light grey" #c6c6c6 on dark; a darker tone carries the same role on light */
-  .score-report__dim {
-    color: var(--color-base-700);
+  /* theme values: the light ones from Docs_White (ring track #6D6D6D at 12 percent, unlit
+     cells and the band stroke stronger on white) */
+  .score-report {
+    --score-track: rgba(109, 109, 109, 0.12);
+    --score-cell-tint: 50%;
+    --score-band-stroke: 75%;
   }
-  :global(.dark) .score-report__dim {
-    color: var(--color-base-200);
+  :global(.dark) .score-report {
+    --score-track: var(--color-tint-25);
+    --score-cell-tint: 25%;
+    --score-band-stroke: 50%;
+  }
+  /* Figma "Light grey" #c6c6c6 on dark, #2F2F2F on light */
+  .score-report__dim {
+    color: var(--soft-foreground);
   }
   .score-cell {
-    background: color-mix(in srgb, var(--cell) 25%, transparent);
+    background: color-mix(in srgb, var(--cell) var(--score-cell-tint), transparent);
   }
   .score-cell--lit {
     background: var(--cell);
