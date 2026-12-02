@@ -349,10 +349,17 @@ export const controlCatalog: Record<
         "Reduces risk of unauthorized or insecure code changes.",
     },
   },
-  // `numberOfProjectMembersMustRespectQuota` (ISSUE-507) and
-  // `numberOfGroupMembersMustRespectQuota` (ISSUE-508) were controls of the
-  // retired static engine and are not declared by the CLI, so they have no
-  // catalog row: see the removal notes on those two codes.
+  numberOfProjectMembersMustRespectQuota: {
+    gitlab: {
+      controlDescription:
+        "Verifies that the number of project members with the Owner, Maintainer and Developer roles, and the total number of members, stay within the bounds you configure.",
+      controlWhyItMatters:
+        "Too many Owners or Maintainers widens who can change protected branches and project settings; too few of a role thins out review and recovery capacity.",
+    },
+  },
+  // `numberOfGroupMembersMustRespectQuota` (ISSUE-508) was a control of the
+  // retired static engine and is not declared by the CLI, so it has no
+  // catalog row: see the removal note on that code.
   projectMustHaveSecurityPolicySource: {
     gitlab: {
       controlDescription:
@@ -1794,44 +1801,63 @@ include:
   "ISSUE-507": {
     code: "ISSUE-507",
     gitlab: {
-      title: "Members' role quotas are not respected for projects",
+      title: "Project member count is outside its role quota",
       category: "Access and Authorization",
       severity: "medium",
-      productScope: "platform",
       controlName: "Number of project members must respect a quota",
       controlConfigKey: "numberOfProjectMembersMustRespectQuota",
       description:
-        "The Plumber CLI no longer emits this code: `numberOfProjectMembersMustRespectQuota` is not part of the CLI control catalog. The number of members assigned to specific roles in a GitLab project does not respect the quotas defined in your Policy controls.",
+        "The number of members holding a role in the project (Owner, Maintainer, Developer, or the total) is above the configured maximum or below the configured minimum. Everyone with effective access counts once, at their highest role: direct members, members inherited from parent groups and members of invited groups. Access-token bots are excluded. One issue is raised for each role outside its bounds.",
       impact:
-        "Ignoring role quotas can lead to uncontrolled access to project resources, weakening security and governance policies. For example, if too many users are assigned as Owners or Maintainers, it increases the risk of unauthorized changes and security misconfigurations.",
+        "Too many Owners or Maintainers widens who can change protected branches, approval rules and project settings. Too few of a role thins out the review and recovery capacity your policy expects. Either way, access to the project no longer matches what you decided it should be.",
       remediation:
-        "Review and adjust the members' role assignments in the project to stay within the defined quotas. Ensure that only the necessary members have privileges.",
-      badExample: `# GitLab project members - ❌ Too many Maintainers
-# Settings > Members:
+        "Review the project's members in Settings > Members: remove or downgrade members of a role that is over its quota, or add members of a role that is under it, so each role count falls within the configured bounds.",
+      remediationSteps: [
+        {
+          title: "Open the project's **Manage > Members** page (**Settings > Members** on older GitLab versions).",
+          detail:
+            "The issue names the role (owner, maintainer, developer or total) and the bound it breaks. The page lists direct members and, with **Inherited** shown, members who come from parent groups.",
+        },
+        {
+          title: "For a role over its maximum, downgrade or remove members.",
+          detail:
+            "Give each person the lowest role they need. A member inherited from a group cannot be changed here: change the role in the group, or the group's access to the project.",
+        },
+        {
+          title: "For a role under its minimum, add members at that role.",
+        },
+        {
+          title: "Or change the bounds if they no longer match your policy, then re-run Plumber to confirm the issue clears.",
+          detail:
+            "Every bound is optional and inclusive. Remove a bound from the configuration to stop checking it.",
+        },
+      ],
+      badExample: `# GitLab project members: ❌ Too many Maintainers
+# Manage > Members:
 #
 #   alice  → Owner
 #   bob    → Maintainer
 #   carol  → Maintainer
 #   dave   → Maintainer
-#   eve    → Maintainer    ← 4 Maintainers (max allowed: 2)`,
-      badExampleCaption: "The project has 4 maintainers, exceeding the allowed quota of 2.",
+#   eve    → Maintainer    ← 4 Maintainers (maintainerMax: 2)`,
+      badExampleCaption: "The project has 4 maintainers, above the configured maximum of 2.",
       goodExample: `# GitLab project members: ✅ Quotas respected
-# Settings > Members:
+# Manage > Members:
 #
 #   alice  → Owner
 #   bob    → Maintainer
 #   carol  → Maintainer
-#   dave   → Developer    ← Downgraded to meet quota
-#   eve    → Developer    ← Downgraded to meet quota`,
-      goodExampleCaption: "Member roles are adjusted to meet the defined quota.",
+#   dave   → Developer    ← Downgraded to meet the quota
+#   eve    → Developer    ← Downgraded to meet the quota`,
+      goodExampleCaption: "Member roles are adjusted to meet the configured quota.",
       tips: [
-        "Regularly audit project members and their roles using GitLab's member management page.",
+        "The control is off by default and checks nothing until you enable it and set at least one bound. A bound you leave out is not checked.",
+        "There are eight optional bounds: `ownerMin`, `ownerMax`, `maintainerMin`, `maintainerMax`, `developerMin`, `developerMax`, `totalMin` and `totalMax`. Each one is inclusive: `maintainerMax: 2` allows 2 Maintainers and flags 3.",
+        "Plumber raises one issue per role outside its bounds, named by the role (`owner`, `maintainer`, `developer` or `total`). How far the count is from the bound does not create a new issue.",
+        "Everyone with effective access is counted once, at their highest role, including members inherited from parent groups and invited groups. Access-token bots are not counted.",
         "Use GitLab groups to manage access at scale instead of adding individual project members.",
-        "Follow the principle of least privilege: grant members the minimum role needed for their tasks.",
+        "Listing members needs a token with `read_api` on the project. A CI job token cannot do it. Without a usable token, or on a project with more than 2000 members, the control reports \"not evaluated\" and raises no issue.",
       ],
-      status: "removed",
-      removedNote:
-        "This code is no longer produced. It came from the static engine that preceded the Plumber CLI; the CLI is now the only analysis engine and its catalog declares no `numberOfProjectMembersMustRespectQuota` control. The ISSUE-507 code is retired and will not be reused.",
       relatedCodes: ["ISSUE-508"],
     },
   },

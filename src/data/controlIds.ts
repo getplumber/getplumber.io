@@ -67,6 +67,7 @@ export const controlIds: Record<string, { id: string; name: string }> = {
   mergeRequestApprovalSettingsMustBeCompliant: { id: "CTRL-503", name: "MR approval settings must be compliant" },
   mergeRequestApprovalRulesMustCoverAllProtectedBranches: { id: "CTRL-504", name: "MR approval rules must cover all protected branches" },
   mergeRequestSettingsMustBeCompliant: { id: "CTRL-506", name: "MR settings must be compliant" },
+  numberOfProjectMembersMustRespectQuota: { id: "CTRL-507", name: "Number of project members must respect a quota" },
   projectMustHaveSecurityPolicySource: { id: "CTRL-601", name: "Project must have a security policy source" },
   actionsMustBePinnedByCommitSha: { id: "CTRL-701", name: "Third-party actions must be pinned by commit SHA" },
   actionsMustNotBeArchived: { id: "CTRL-702", name: "Actions must not reference archived repositories" },

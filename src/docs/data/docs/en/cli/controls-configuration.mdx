@@ -115,6 +115,7 @@ requiredGroups:
 | `CTRL-504` | [`mergeRequestApprovalRulesMustCoverAllProtectedBranches`](#mergerequestapprovalrulesmustcoverallprotectedbranches) | off | 504 |
 | `CTRL-503` | [`mergeRequestApprovalSettingsMustBeCompliant`](#mergerequestapprovalsettingsmustbecompliant) | off | 503 |
 | `CTRL-506` | [`mergeRequestSettingsMustBeCompliant`](#mergerequestsettingsmustbecompliant) | off | 506 |
+| `CTRL-507` | [`numberOfProjectMembersMustRespectQuota`](#numberofprojectmembersmustrespectquota) | off | 507 |
 | `CTRL-601` | [`projectMustHaveSecurityPolicySource`](#projectmusthavesecuritypolicysource) | off | 601 |
 | `CTRL-401` | [`pipelineMustNotIncludeHardcodedJobs`](#pipelinemustnotincludehardcodedjobs) | off | 401 |
 | `CTRL-408` | [`pipelineMustIncludeComponent`](#pipelinemustincludecomponent) | off | 408, 409 |
@@ -874,6 +875,44 @@ gitlab:
       squashOption: default_on
       allowMergeOnSkippedPipeline: false
       removeSourceBranchAfterMerge: true
+```
+
+### numberOfProjectMembersMustRespectQuota
+
+<div class="not-content mt-1 mb-5 flex flex-wrap items-center gap-1.5">
+  <Badge text="CTRL-507" variant="info" />
+  <Badge text="Off by default" variant="note" />
+  <Badge text="Needs configuration" variant="caution" />
+  <Badge text="Needs an API token" variant="note" />
+</div>
+
+Flags a role whose member count is outside the bounds you set. Counts everyone with effective access (direct members, members inherited from parent groups and members of invited groups), each person once at their highest role. Access-token bots are excluded. Owner, Maintainer and Developer are counted by role; total is every member at any role. Every bound is optional and inclusive: a bound you leave out is not checked. Raises [ISSUE-507](/docs/use-plumber/issues/ISSUE-507) (medium), one issue per role outside its bounds. GitLab only. Listing members needs a token with `read_api` on the project, which a CI job token does not have. Without a usable token, or on a project with more than 2000 members, the control reports "not evaluated" and raises no issue.
+
+| Field | Default | Description |
+|---|---|---|
+| `enabled` | `false` | Turns the control on. |
+| `ownerMin` | unset | Fewest members with the Owner role. |
+| `ownerMax` | unset | Most members with the Owner role. |
+| `maintainerMin` | unset | Fewest members with the Maintainer role. |
+| `maintainerMax` | unset | Most members with the Maintainer role. |
+| `developerMin` | unset | Fewest members with the Developer role. |
+| `developerMax` | unset | Most members with the Developer role. |
+| `totalMin` | unset | Fewest members at any role, bots excluded. |
+| `totalMax` | unset | Most members at any role, bots excluded. |
+
+```yaml
+gitlab:
+  controls:
+    numberOfProjectMembersMustRespectQuota:
+      enabled: true
+      ownerMin: 1
+      ownerMax: 3
+      maintainerMin: 1
+      maintainerMax: 5
+      developerMin: 1
+      developerMax: 20
+      totalMin: 2
+      totalMax: 30
 ```
 
 ### projectMustHaveSecurityPolicySource
