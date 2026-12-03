@@ -5,7 +5,7 @@ draft: false
 authors:
   - plumber
 pubDate: 2026-05-11
-heroImage: ./heroImage.png
+heroImage: ../state-of-gitlab-cicd-compliance-2026/heroImage.png
 categories:
   - "Research"
   - "CI/CD"
@@ -37,7 +37,7 @@ Numeric percentages are noisy and hard to compare across projects of very differ
 
 When we average those grades across the 242 analyzed pipelines, **the open-source GitLab ecosystem grades a C**.
 
-![Plumber letter grades across the cohort: 11% A, 44% B, 21% C, 12% D, 12% E](./chart-3-grade-distribution.png)
+![Plumber letter grades across the cohort: 11% A, 44% B, 21% C, 12% D, 12% E](../state-of-gitlab-cicd-compliance-2026/chart-3-grade-distribution.png)
 
 A few things worth pulling out of that distribution:
 
@@ -51,7 +51,7 @@ That `C` headline is the story of the long tail. The popular OSS world keeps the
 
 The grade is interesting, but the **per-control** view is where the story gets concrete. Plumber runs 13 controls on each pipeline; here's how often each one fell below 100% across the cohort.
 
-![Control failure rates: 98.3% of projects have hardcoded jobs, 55.4% use mutable image tags, 21.9% pull from untrusted registries, 19.8% ship Docker-in-Docker](./chart-4-failing-controls.png)
+![Control failure rates: 98.3% of projects have hardcoded jobs, 55.4% use mutable image tags, 21.9% pull from untrusted registries, 19.8% ship Docker-in-Docker](../state-of-gitlab-cicd-compliance-2026/chart-4-failing-controls.png)
 
 A few observations:
 
@@ -81,7 +81,7 @@ Of those 48, a further subset also exposes an **insecure (non-TLS) Docker daemon
 
 Aggregating **every issue Plumber emitted across every project** gives us the closest thing to a portfolio-wide backlog:
 
-![5,209 total issues: 7 Critical, 691 High, 4,510 Medium, 1 Low](./chart-5-severity-breakdown.png)
+![5,209 total issues: 7 Critical, 691 High, 4,510 Medium, 1 Low](../state-of-gitlab-cicd-compliance-2026/chart-5-severity-breakdown.png)
 
 **5,209 findings** in total. The mass of that number is Medium severity (most of it is the hardcoded-jobs count), which is expected. The interesting pocket is the **698 High or Critical findings**, the kind the industry would actually wake up at 3am for:
 
@@ -97,7 +97,7 @@ Read together, the message to the industry is consistent: **the security problem
 
 Some controls fail in very few projects but carry outsized consequences when they do. These four deserve individual attention on any security review checklist:
 
-![Risk highlights: 48 projects with Docker-in-Docker, 13 with unverified remote scripts, 6 with unsafe variable expansion, 0 with CI debug trace](./chart-7-risk-highlights.png)
+![Risk highlights: 48 projects with Docker-in-Docker, 13 with unverified remote scripts, 6 with unsafe variable expansion, 0 with CI debug trace](../state-of-gitlab-cicd-compliance-2026/chart-7-risk-highlights.png)
 
 - **Docker-in-Docker (48 projects)**: every privileged DinD runner is effectively a shared-secret honeypot.
 - **Unverified remote scripts (13 projects)**: `curl https://... | sh` lines in CI hand attackers a direct in-flight tampering vector.

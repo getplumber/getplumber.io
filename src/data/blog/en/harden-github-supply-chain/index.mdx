@@ -12,7 +12,7 @@ categories:
   - "CI/CD"
   - "Supply Chain"
   - "GitHub"
-heroImage: ./heroImage.png
+heroImage: ../harden-github-supply-chain/heroImage.png
 ---
 
 Attacks like [hackerbot-claw](/blog/hackerbot-claw-cicd-governance) have shown that CI/CD misconfigurations are actively exploited. That attack specifically targeted GitHub Actions workflows by abusing `pull_request_target` triggers and mutable action tags to gain write access and exfiltrate secrets. Not every project is vulnerable to that exact chain, but the underlying weaknesses (mutable references, overly permissive tokens, unsigned releases) are widespread and apply broadly.

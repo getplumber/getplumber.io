@@ -32,8 +32,8 @@ export async function getAllPosts(
   excludeArchivedReleases?: boolean,
 ): Promise<CollectionEntry<"blog">[]> {
   const posts = await getCollection("blog", ({ data }) => {
-    // filter out draft posts
-    return data.draft !== true;
+    // filter out draft posts (kept in dev, so writers can preview them)
+    return import.meta.env.DEV || data.draft !== true;
   });
 
   // if a language is passed, filter the posts by that language
@@ -150,8 +150,8 @@ export async function getAllArchivedReleasePosts(
   lang?: (typeof locales)[number],
 ): Promise<CollectionEntry<"blog">[]> {
   const posts = await getCollection("blog", ({ data }) => {
-    // filter out draft posts
-    return data.draft !== true;
+    // filter out draft posts (kept in dev, so writers can preview them)
+    return import.meta.env.DEV || data.draft !== true;
   });
 
   // if a language is passed, filter the posts by that language

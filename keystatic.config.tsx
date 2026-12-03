@@ -4,22 +4,22 @@
  * ! This works in conjunction with Astro content collections. If you update one, you must update the other.
  *
  * Access keystatic interface at /admin or /keystatic
- * This works in local mode in dev, then cloud mode in prod
- * Cloud deployment is free to sign up (up to 3 users per team)
- * Docs: https://keystatic.com/docs/cloud
- * Create a Keystatic Cloud account here: https://keystatic.cloud/
+ * Local mode in dev (files on disk), GitHub mode in prod (commits through a GitHub App)
+ * Docs: https://keystatic.com/docs/github-mode
  */
 
 import Collections from "@components/KeystaticComponents/Collections";
 import { config } from "@keystatic/core";
 
+// PUBLIC_KEYSTATIC_STORAGE=github runs GitHub mode in dev: needed once, to create the GitHub App
+const useGitHub = !import.meta.env.DEV || import.meta.env.PUBLIC_KEYSTATIC_STORAGE === "github";
+
 export default config({
-  // works in local mode in dev, then cloud mode in prod
-  storage: import.meta.env.DEV === true ? { kind: "local" } : { kind: "cloud" },
-  // cloud deployment is free to sign up (up to 3 users per team)
-  // docs: https://keystatic.com/docs/cloud
-  // create a Keystatic Cloud account here: https://keystatic.cloud/
-  cloud: { project: "plumber/plumber" },
+  // main only accepts pull requests, so posts are written on blog/* branches (a free-form name
+  // could hit the "Forbidden branches" ruleset: v*, d*, release/*)
+  storage: useGitHub
+    ? { kind: "github", repo: "getplumber/getplumber.io", branchPrefix: "blog/" }
+    : { kind: "local" },
   ui: {
     brand: { name: "Plumber" },
   },
