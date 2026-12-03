@@ -1,0 +1,154 @@
+---
+title: Keystatic showcase
+description: >-
+  A test article that uses every block and text format available in the
+  Keystatic editor.
+draft: true
+authors:
+  - plumber
+  - thibault_condemine
+pubDate: 2026-12-03
+heroImage: ../keystatic-showcase/heroImage.png
+categories:
+  - Guide
+  - CI/CD
+  - Security
+mappingKey: keystatic-showcase
+---
+This paragraph shows **bold**, *italic*, ***bold italic***, ~~strikethrough~~, `inline code`, an [internal link](/blog) and an [external link](https://github.com/getplumber/plumber).
+
+This line ends with a hard break,\
+and this one follows it in the same paragraph.
+
+## Heading level 2
+
+### Heading level 3
+
+#### Heading level 4
+
+##### Heading level 5
+
+###### Heading level 6
+
+## Lists
+
+* First bullet
+* Second bullet
+  * Nested bullet
+  * Another nested bullet
+* Third bullet
+
+1. First step
+2. Second step
+   1. Nested step
+   2. Another nested step
+3. Third step
+
+## Quote
+
+> A green pipeline is not a secure pipeline.
+>
+> Second paragraph with **bold** text.
+
+## Table
+
+| Platform | Configuration file  | Supported |
+| -------- | ------------------- | --------- |
+| GitHub   | `.github/workflows` | **Yes**   |
+| GitLab   | `.gitlab-ci.yml`    | **Yes**   |
+
+## Code blocks
+
+```yaml
+name: Build
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+```
+
+```bash
+npm ci
+npm run build
+```
+
+## Image
+
+![Solid teal placeholder image](../keystatic-showcase/placeholder.png "Placeholder title")
+
+## Divider
+
+---
+
+## Admonitions
+
+<Admonition variant="info">
+  An info note with the **default title**.
+</Admonition>
+
+<Admonition variant="tip" title="Custom tip title">
+  A tip with a custom title and a [link](/docs/getting-started).
+</Admonition>
+
+<Admonition variant="caution">
+  * A caution holding a list
+  * With two items
+</Admonition>
+
+<Admonition variant="danger" title="Danger">
+  A danger note with `inline code`.
+</Admonition>
+
+## Asides
+
+<Aside variant="info">
+  Info aside.
+</Aside>
+
+<Aside variant="tip" title="Good to know">
+  Tip aside with a title.
+</Aside>
+
+<Aside variant="caution">
+  Caution aside.
+</Aside>
+
+<Aside variant="danger" title="Watch out">
+  Danger aside.
+</Aside>
+
+## Steps
+
+<Steps class="my-6">
+  1. **Install** the CLI
+  2. **Scan** the repository
+  3. **Fix** the findings
+</Steps>
+
+## Buttons
+
+<Button href="/docs/getting-started" variant="primary" size="sm">
+  Small primary
+</Button>
+
+<Button href="/docs/getting-started" variant="secondary" size="md">
+  Medium secondary
+</Button>
+
+<Button href="/docs/getting-started" variant="outline" size="lg">
+  Large outline
+</Button>
+
+<Button href="/docs/getting-started" variant="ghost" size="md">
+  Medium ghost
+</Button>
+
+## Original author
+
+<OriginalAuthor href="https://blog.stephane-robert.info" />
+
+## Release versions
+
+<ReleaseVersions />
