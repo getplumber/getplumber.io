@@ -867,7 +867,7 @@ Compares the project's merge request settings with the expectations you set, for
 | `pipelinesMustSucceed` | unset | The "Pipelines must succeed" merge check. Available on every GitLab tier. |
 | `allThreadsMustBeResolved` | unset | The "All threads must be resolved" merge check. Available on every GitLab tier. |
 
-The finding names each deviating setting with GitLab's label, for example `Pipelines must succeed is disabled (expected enabled)`. With a Plumber Platform that does not serve these two settings yet, a policy that expects either one makes the control report not evaluable (`snapshot_lacks_merge_gates`) instead of a deviation, and it is evaluated once the platform is updated.
+The finding names each deviating setting with GitLab's label, for example `Pipelines must succeed is disabled (expected enabled)`. With a Plumber Platform that does not serve one of these two settings yet, that setting is left out of the comparison and the others are checked as usual: a deviation on another setting is still reported. When nothing deviates and an expected merge check could not be read, the control reports not evaluable (`snapshot_lacks_merge_gates`) instead of a pass, until the platform is updated.
 
 ```yaml
 gitlab:
