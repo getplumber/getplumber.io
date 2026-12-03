@@ -1695,7 +1695,7 @@ deploy:
       impact:
         "Misconfigured merge request settings can lead to unauthorized code changes and security vulnerabilities.",
       remediation:
-        "Update the merge request settings to match your Policy controls by ensuring proper merge methods and merge options.",
+        "Update the merge request settings to match your Policy controls by ensuring proper merge methods and merge options, including the \"Pipelines must succeed\" and \"All threads must be resolved\" merge checks.",
       badExample: `# GitLab project settings - ❌ MR settings violate the policy
 # Settings > Merge requests:
 #
@@ -1717,6 +1717,7 @@ deploy:
         "Fast-forward merge keeps a linear history, making it easier to bisect and revert.",
         "Enforcing squash commits ensures each feature is represented as a single atomic commit.",
         "Check your Plumber Platform policy for the exact merge and squash settings required.",
+        "\"Pipelines must succeed\" and \"All threads must be resolved\" are in the same Settings > Merge requests page, under Merge checks, and exist on every GitLab tier.",
       ],
       relatedCodes: ["ISSUE-502", "ISSUE-503"],
     },
