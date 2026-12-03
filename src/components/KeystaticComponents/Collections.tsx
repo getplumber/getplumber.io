@@ -25,7 +25,7 @@ const Blog = (locale: (typeof locales)[number]) =>
     format: { contentField: "content" },
     schema: {
       title: fields.slug({
-        name: { label: "Title" },
+        name: { label: "Title", validation: { isRequired: true } },
         slug: {
           label: "SEO-friendly slug",
           description: "Never change the slug once a file is published!",
@@ -33,17 +33,21 @@ const Blog = (locale: (typeof locales)[number]) =>
       }),
       description: fields.text({
         label: "Description",
-        validation: { isRequired: true, length: { min: 1, max: 160 } },
+        description:
+          "Shown under the title, on the cards and in search results. Aim for 160 characters: search engines cut the rest.",
+        multiline: true,
+        validation: { isRequired: true, length: { min: 1, max: 400 } },
       }),
       draft: fields.checkbox({
         label: "Draft",
-        description: "Set this post as draft to prevent it from being published.",
+        description: "Drafts are visible with `npm run dev` only, never on the published site.",
       }),
 
       authors: fields.array(
         fields.relationship({
           label: "Post author",
           collection: `authors`,
+          validation: { isRequired: true },
           // authors field in keystatic.config.tsx must match the collection name here (like "authorsEN" or "authorsFR")
           // collection: `authors${locale.toUpperCase()}`,
         }),
@@ -53,13 +57,20 @@ const Blog = (locale: (typeof locales)[number]) =>
           itemLabel: (props) => props.value || "Please select an author",
         },
       ),
-      pubDate: fields.date({ label: "Publish Date" }),
+      pubDate: fields.date({
+        label: "Publish Date",
+        description:
+          "With a future date, the post stays hidden until the first deploy on or after that day.",
+        defaultValue: { kind: "today" },
+        validation: { isRequired: true },
+      }),
       updatedDate: fields.date({
         label: "Updated Date",
         description: "If you update this post at a later date, put that date here.",
       }),
       heroImage: fields.image({
         label: "Hero Image",
+        description: "PNG or JPG, landscape. Used on the cards and as the social preview.",
         publicPath: "../",
         validation: { isRequired: true },
       }),
@@ -74,8 +85,11 @@ const Blog = (locale: (typeof locales)[number]) =>
         label: "Mapping Key",
         description: "This is used to map entries between languages.",
       }),
+      // set by hand in the MDX file: kept as is when the post is saved from Keystatic
+      tocHeadingIcons: fields.ignored(),
       content: fields.mdx({
         label: "Content",
+        description: "Start headings at level 2: the title is already the page's H1.",
         options: {
           bold: true,
           italic: true,
@@ -88,6 +102,8 @@ const Blog = (locale: (typeof locales)[number]) =>
           table: true,
           link: true,
           image: {
+            // Keystatic appends the slug to both: files live in the post folder and are written as
+            // ../<slug>/<file>. It cannot read ./<file> (the image is turned into text on save).
             directory: `src/data/blog/${locale}/`,
             publicPath: "../",
             // schema: {
@@ -101,9 +117,7 @@ const Blog = (locale: (typeof locales)[number]) =>
           divider: true,
           codeBlock: true,
         },
-        components: {
-          Admonition: ComponentBlocks.Admonition,
-        },
+        components: ComponentBlocks,
       }),
     },
   });
@@ -116,7 +130,7 @@ const Authors = (locale: (typeof locales)[number] | "") =>
   collection({
     label: `Authors ${locale === "" ? "" : `(${locale.toUpperCase()})`} `,
     slugField: "name",
-    path: `src/data/authors/${locale}/*/`,
+    path: locale === "" ? "src/data/authors/*/" : `src/data/authors/${locale}/*/`,
     columns: ["name"],
     entryLayout: "content",
     format: { contentField: "bio" },
@@ -192,7 +206,7 @@ const OtherPages = (locale: (typeof locales)[number]) =>
     format: { contentField: "content" },
     schema: {
       title: fields.slug({
-        name: { label: "Title" },
+        name: { label: "Title", validation: { isRequired: true } },
         slug: {
           label: "SEO-friendly slug",
           description: "Never change the slug once a file is published!",

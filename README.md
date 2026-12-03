@@ -293,14 +293,13 @@ title: Your Article Title
 description: A compelling description for SEO and previews
 draft: false
 authors:
-  - main-author
-  - second-author
+  - plumber
 pubDate: 2026-01-15
 updatedDate: 2026-01-20 # Optional
-heroImage: ./heroImage.png
+heroImage: ../my-article-name/heroImage.png
 categories:
-  - ci-cd
-  - security
+  - Guide
+  - Security
 mappingKey: my-article # Optional: for i18n matching
 ---
 
@@ -310,7 +309,7 @@ Your article content starts here...
 
 Write in Markdown/MDX format.
 
-![Alt text](./other-image.png)
+![Alt text](../my-article-name/other-image.png)
 ```
 
 > ⚠️ **Do not start the body with a `# Title` heading.** The blog layout renders the frontmatter `title` as the page's single `<h1>` automatically; a markdown H1 would create a duplicate. Start your headings at `##`.
@@ -332,8 +331,9 @@ Write in Markdown/MDX format.
 
 #### 4. Adding Images
 
-- **Hero images**: Place in the article folder, reference as `./heroImage.png`
-- **Inline images**: Place in the article folder, reference with relative paths
+- **Hero images**: Place in the article folder, reference as `../my-article-name/heroImage.png`
+- **Inline images**: Place in the article folder, reference as `../my-article-name/image.png`
+- **Always use `../<folder>/<file>`**: Keystatic cannot read `./<file>` and turns the image into plain text when the post is saved
 - **Optimized**: All images are automatically optimized by Astro
 
 #### 5. Using Components in Blog Posts
@@ -382,7 +382,7 @@ draft: false
 authors:
   - plumber
 pubDate: 2026-06-10
-heroImage: ./heroImage.png
+heroImage: ../release-1.5.0/heroImage.png
 categories:
   - "releases-platform"
 ---
@@ -875,6 +875,16 @@ After adding a locale, translate content by:
 - **Local development**: `http://localhost:4321/keystatic`
 - **Production**: `https://getplumber.io/keystatic` (`/admin` redirects there)
 
+### Writing a post
+
+1. Open Keystatic, then **Blog (EN)** > **Add**. In production, first create a branch: the name is prefixed with `blog/`, because `main` only accepts pull requests.
+2. Fill in the fields and write the body. Type `/` on an empty line or use the **+** menu to insert an Admonition, Aside, Steps, Button, Original author or Release versions block.
+3. Locally, preview at `http://localhost:4321/blog/<slug>` (drafts included), then commit on a branch and open a pull request.
+4. In production, save, then open the pull request from Keystatic. The **Deploy Preview** workflow comments the preview URL on the next push; drafts are not in it, so untick **Draft** to see the post there.
+5. Give the pull request a `feat(blog): ...` title (it becomes the squash commit semantic-release reads) and merge to publish.
+
+Posts holding imports, raw HTML or `{expressions}` (customer stories, research reports...) do not open in Keystatic: edit their MDX directly.
+
 ### Configuration
 
 Keystatic is configured in `keystatic.config.tsx`. Current collections:
@@ -883,12 +893,20 @@ Keystatic is configured in `keystatic.config.tsx`. Current collections:
 - `authors` - Author profiles
 - `otherPagesEN` - Additional pages
 
-Keystatic and `content.config.ts` describe the same frontmatter: when you add a field to one, add it to the other.
+Keystatic and `content.config.ts` describe the same frontmatter: when you add a field to one, add it to the other (`fields.ignored()` keeps a hand-written field without showing it). To offer an MDX component in the editor, add it to `src/components/KeystaticComponents/ComponentBlocks.tsx` with every prop the posts use.
 
 ### Authentication
 
 - **Local**: No authentication required
-- **Production**: Uses Keystatic Cloud (project `plumber/plumber`)
+- **Production**: GitHub mode on `getplumber/getplumber.io`. Writers sign in with GitHub and need write access to the repository.
+
+#### One-time GitHub App setup
+
+1. Run `PUBLIC_KEYSTATIC_STORAGE=github npm run dev`, open `http://127.0.0.1:4321/keystatic` and follow the setup screen. Enter `https://getplumber.io` as the deployed URL and `getplumber` as the GitHub organization.
+2. Install the new GitHub App on `getplumber/getplumber.io` only.
+3. Keystatic writes four variables to the git-ignored `.env`: copy them to the Vercel **Production** environment. `PUBLIC_KEYSTATIC_GITHUB_APP_SLUG` is read at build time, the three others at request time.
+4. Redeploy production and sign in at `https://getplumber.io/keystatic`.
+
 
 ### Removing Keystatic
 

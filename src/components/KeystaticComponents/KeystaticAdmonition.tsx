@@ -7,9 +7,10 @@ import "@/styles/keystatic.css";
 
 interface Props {
   variant: "tip" | "caution" | "danger" | "info";
+  title?: string;
 }
 
-const KeystaticAdmonition = ({ variant, children }: Props & { children: React.ReactNode }) => {
+const KeystaticAdmonition = ({ variant, title, children }: Props & { children: React.ReactNode }) => {
   let color;
   if (variant === "tip") {
     color = "#6ee7b7";
@@ -23,7 +24,7 @@ const KeystaticAdmonition = ({ variant, children }: Props & { children: React.Re
 
   return (
     <div className="ks-admonition" style={{ borderColor: color }}>
-      <h5 className="ks-admonition__variant">{variant}</h5>
+      <h5 className="ks-admonition__variant">{title || variant}</h5>
       <div>{children}</div>
     </div>
   );
