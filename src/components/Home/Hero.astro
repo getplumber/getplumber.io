@@ -99,6 +99,11 @@ const letters = "PLUMBER".split("");
   .hero-wordmark {
     font-size: clamp(2.5rem, 14.4cqw, 11.875rem);
   }
+  /* pull the P by its left side bearing so its stem, not its box, starts on the container
+     edge, in line with the nav logo */
+  .hero-wordmark > span:first-child {
+    margin-left: -0.088em;
+  }
 
   /* rain columns start at the baseline of the letters (Inter ascender 0.969em, leading 1.04);
      the grey dots always drift, and a column drops its lit pixel (at half the component's

@@ -12,14 +12,14 @@ categories:
   - "CI/CD"
   - "Supply Chain"
   - "DevOps"
-heroImage: ./heroImage.png
+heroImage: ../OpenSSF-and-Salsa/heroImage.png
 ---
 
 Plumber helps you enforce compliance in your GitLab pipelines. But who watches the watcher? If an attacker compromised Plumber's own release process, every project relying on it would be at risk. That's why we invested in hardening our supply chain with three industry-standard frameworks: **SLSA Level 3 provenance**, **OpenSSF Scorecard**, and the **OpenSSF Best Practices** badge.
 
 This post walks through what each of these means, what we changed, and how the results look.
 
-![Plumber GitHub README showing OpenSSF Scorecard 7.6, SLSA Level 3, and OpenSSF Best Practices badges](./badges.png)
+![Plumber GitHub README showing OpenSSF Scorecard 7.6, SLSA Level 3, and OpenSSF Best Practices badges](../OpenSSF-and-Salsa/badges.png)
 
 ## Why Supply Chain Security Matters
 
@@ -75,7 +75,7 @@ The [OpenSSF Scorecard](https://securityscorecards.dev) is an automated tool tha
 
 Plumber currently scores **7.6/10**, with perfect 10s on most checks:
 
-![OpenSSF Scorecard report for Plumber showing multiple 10/10 scores](./openssf-checkscore.png)
+![OpenSSF Scorecard report for Plumber showing multiple 10/10 scores](../OpenSSF-and-Salsa/openssf-checkscore.png)
 
 You can check the live report at [securityscorecards.dev](https://securityscorecards.dev/viewer/?uri=github.com/getplumber/plumber).
 

@@ -46,10 +46,11 @@ if (!docsMenuExists) {
     data-open-modal
     id="mobile-nav__open-btn"
     disabled
-    class="primary-focus relative my-auto flex h-10 w-10 items-center justify-center rounded-md"
+    class="primary-focus relative my-auto -mr-2 flex h-10 w-10 items-center justify-center rounded-md"
   >
     <!-- hamburger icon to open menu: the pixel menu at 36px (3px per pixel, still sharp), so its
-         bars span about as much as the 24px theme toggle beside it -->
+         bars span about as much as the 24px theme toggle beside it; the button's -mr-2 puts
+         the end of the bars, 8px inside the 40px hit area, on the container edge -->
     <Icon
       name="pixel/menu"
       class="absolute inline-block h-9 w-9 transition-all"
@@ -77,7 +78,7 @@ if (!docsMenuExists) {
         <button
           data-close-modal
           id="mobile-nav__close-btn"
-          class="primary-focus relative my-auto inline-flex h-10 w-10 items-center justify-center rounded-md"
+          class="primary-focus relative my-auto -mr-2 inline-flex h-10 w-10 items-center justify-center rounded-md"
         >
           <!-- "X" icon to close menu -->
           <Icon

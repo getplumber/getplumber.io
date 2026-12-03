@@ -19,10 +19,12 @@ const blogCollection = defineCollection({
         .string()
         .or(z.date())
         .transform((val) => new Date(val)),
+      // Keystatic writes an unquoted YAML date, which is parsed as a Date
       updatedDate: z
         .string()
+        .or(z.date())
         .optional()
-        .transform((str) => (str ? new Date(str) : undefined)),
+        .transform((val) => (val ? new Date(val) : undefined)),
       heroImage: image(),
       categories: z.array(z.string().optional()).optional(),
       // mappingKey allows you to match entries across languages for SEO purposes
