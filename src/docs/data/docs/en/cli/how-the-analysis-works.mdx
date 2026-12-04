@@ -285,6 +285,6 @@ assumption or the gap comes from. The JSON report carries the same under
 
 - It never guesses: a fact it cannot read stays unknown, is shown, and prices nothing.
 - It never hides a path behind a condition it cannot evaluate: the path stays, one tier down and marked unverified.
-- It never looks at the runner: every runner counts as one that is not self-hosted.
+- It never looks at the runner: every runner counts as one that is not self-hosted. The [authorized runners control](/docs/cli/controls-configuration#jobsmustrunonauthorizedrunners) checks runner labels, but its findings stay off attack paths.
 - It never charges a finding twice: a finding on a path costs nothing on its own.
 - It never recomputes a score on the platform: the CLI is the only engine.
