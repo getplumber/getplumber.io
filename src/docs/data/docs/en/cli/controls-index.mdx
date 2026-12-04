@@ -29,6 +29,7 @@ Every control of the Plumber CLI, grouped by what it analyzes, as on the [Issues
 | `CTRL-411` | [`pipelineMustNotExecuteUnverifiedScripts`](#pipelinemustnotexecuteunverifiedscripts) | on | 411 |
 | `CTRL-412` | [`pipelineMustNotUseDockerInDocker`](#pipelinemustnotusedockerindocker) | on | 412, 413 |
 | `CTRL-402` | [`externalRefsMustNotCollide`](#externalrefsmustnotcollide) | on | 402 |
+| `CTRL-511` | [`jobsMustRunOnAuthorizedRunners`](#jobsmustrunonauthorizedrunners) | off | 511, 512 |
 | `CTRL-701` | [`actionsMustBePinnedByCommitSha`](#actionsmustbepinnedbycommitsha) | on | 701 |
 | `CTRL-713` | [`githubActionMustComeFromAuthorizedSources`](#githubactionmustcomefromauthorizedsources) | on | 713 |
 | `CTRL-702` | [`actionsMustNotBeArchived`](#actionsmustnotbearchived) | on | 702 |
@@ -71,6 +72,7 @@ Every control of the Plumber CLI, grouped by what it analyzes, as on the [Issues
 | `CTRL-411` | [`pipelineMustNotExecuteUnverifiedScripts`](#pipelinemustnotexecuteunverifiedscripts) | on | 411 |
 | `CTRL-412` | [`pipelineMustNotUseDockerInDocker`](#pipelinemustnotusedockerindocker) | on | 412, 413 |
 | `CTRL-402` | [`externalRefsMustNotCollide`](#externalrefsmustnotcollide) | on | 402 |
+| `CTRL-511` | [`jobsMustRunOnAuthorizedRunners`](#jobsmustrunonauthorizedrunners) | off | 511, 512 |
 | `CTRL-101` | [`containerImageMustComeFromAuthorizedSources`](#containerimagemustcomefromauthorizedsources) | on | 101 |
 | `CTRL-414` | [`componentMustComeFromAuthorizedSources`](#componentmustcomefromauthorizedsources) | on | 414 |
 | `CTRL-415` | [`functionMustComeFromAuthorizedSources`](#functionmustcomefromauthorizedsources) | on | 415 |
@@ -406,6 +408,128 @@ github:
 </div>
 
 Flags an include (GitLab) or an action reference (GitHub) whose ref exists both as a tag and as a branch upstream, so what runs is ambiguous. Raises [ISSUE-402](/docs/use-plumber/issues/ISSUE-402) (medium). Without a token the control abstains. No field beyond `enabled`.
+
+### jobsMustRunOnAuthorizedRunners
+
+<div class="not-content mt-1 mb-5 flex flex-wrap items-center gap-1.5">
+  <Badge text="CTRL-511" variant="info" />
+  <Badge text="Off by default" variant="note" />
+  <Badge text="Needs configuration" variant="caution" />
+</div>
+
+Checks where the jobs that read secrets run. Each job in scope must ask for a runner you authorize: on GitLab through its `tags:`, on GitHub through its `runs-on:` labels or runner group. By default the jobs in scope are the ones with the built-in `secrets_access` capability. Raises [ISSUE-511](/docs/use-plumber/issues/ISSUE-511) (high) when the runner is not authorized and [ISSUE-512](/docs/use-plumber/issues/ISSUE-512) (high) when an expression decides whether it is. One issue per job, or per matrix combination when the runner comes from `${{ matrix.* }}`. Hidden GitLab jobs are skipped.
+
+A job passes when it satisfies at least one `authorizedRunners` entry, asks for no `forbiddenLabels` label, and, with `forbidGithubOrGitlabHostedRunners`, cannot be picked up by a runner GitHub or GitLab.com operates. An enabled block must set at least one of these three rules.
+
+| Field | Default | Description |
+|---|---|---|
+| `enabled` | `false` | Turns the control on. |
+| `appliesTo.capabilities` | `[secrets_access]` | The jobs carrying any of these capabilities are checked. |
+| `appliesTo.allJobs` | `false` | `true` checks every job instead. Cannot be set together with `capabilities`. |
+| `authorizedRunners` | unset | Authorized runners. A job satisfies an entry when it asks for every label of `labels`, and for a runner group matching `group` when `group` is set. Each entry sets `labels`, `group` or both. |
+| `authorizedRunners[].labels` | unset | Globs, each matched against the labels the job asks for. |
+| `authorizedRunners[].group` | unset | Glob matched against the GitHub runner group (`runs-on: { group: ... }`). Never satisfied on GitLab. |
+| `forbiddenLabels` | unset | Globs. A job asking for a label one of them matches fails, even when an authorized entry passes it. |
+| `forbidGithubOrGitlabHostedRunners` | `false` | Fails a job that a GitHub-hosted or GitLab.com hosted runner can pick up. |
+
+<Tabs defaultValue="gitlab" syncKey="provider">
+  <TabsList>
+    <TabsTrigger value="gitlab">GitLab</TabsTrigger>
+    <TabsTrigger value="github">GitHub</TabsTrigger>
+  </TabsList>
+  <TabsContent value="gitlab">
+
+```yaml
+gitlab:
+  controls:
+    jobsMustRunOnAuthorizedRunners:
+      enabled: true
+      appliesTo:
+        capabilities: [secrets_access]
+      authorizedRunners:
+        - labels: [corp, linux]
+      forbiddenLabels: ["*-gpu"]
+      forbidGithubOrGitlabHostedRunners: true
+```
+
+  </TabsContent>
+  <TabsContent value="github">
+
+```yaml
+github:
+  controls:
+    jobsMustRunOnAuthorizedRunners:
+      enabled: true
+      appliesTo:
+        capabilities: [secrets_access, code_signing]
+      authorizedRunners:
+        - labels: [corp, linux]
+        - labels: ["runs-on=*", "runner=*"]            # on-demand runners
+        - labels: ["runs-on=${{ github.run_id }}"]     # stricter: that exact label
+        - group: corp-runners
+      forbiddenLabels: ["*-gpu"]
+      forbidGithubOrGitlabHostedRunners: true
+```
+
+  </TabsContent>
+</Tabs>
+
+#### Which jobs are checked
+
+A capability is a name for something a job does, recognized by patterns over what Plumber parsed. `plumber capabilities defaults` prints the built-in list, and `plumber config view` the list a run uses. The built-in `secrets_access` recognizes a job that:
+
+- uses a secret store's action or CLI: HashiCorp Vault, AWS Secrets Manager and SSM Parameter Store, GCP Secret Manager, Azure Key Vault, 1Password, Bitwarden, Doppler, Infisical, CyberArk Conjur, or `kubectl get secret`;
+- carries the GitLab `secrets:` or `id_tokens:` keyword;
+- is granted `id-token: write` on GitHub, to fetch an OIDC token for Vault or a cloud;
+- reads a GitHub secret through `${{ secrets.* }}`, the whole `secrets` context, or `secrets: inherit`. `secrets.GITHUB_TOKEN` does not count, since every job holds it.
+
+To check other jobs, declare your own capability under the top-level `capabilities:` key and name it in `appliesTo.capabilities`. A declaration with a built-in's name replaces that built-in. Besides `images` and `commands`, a recognizer accepts four fields for what a script line does not show:
+
+| Field | Matches | Example |
+|---|---|---|
+| `github_actions` | Each `uses:` of the job, `@ref` stripped, compared ignoring case. Composite actions and the reusable workflow a job calls are included. | `sigstore/cosign-installer` |
+| `github_permissions` | The job's own `permissions:`, as `<scope>:<level>`. `write-all` and `read-all` count as every scope. | `id-token:write` |
+| `github_expressions` | Each context a `${{ }}` expression of the job reads, as a dotted path. | `secrets.SIGNING_KEY` |
+| `gitlab_keywords` | The name of each keyword of the job's own block. | `secrets` |
+
+```yaml
+capabilities:
+  - name: code_signing
+    recognizers:
+      - tool: cosign
+        github_actions: ["sigstore/cosign-installer"]
+        commands: ["*cosign sign*"]
+      - tool: signtool
+        commands: ["*signtool sign*", "*jsign *"]
+```
+
+A grant every job inherits is not evidence about one job: a workflow-level `permissions:` block and GitLab keywords set under `default:` are not read by these fields.
+
+If `appliesTo` names a capability that the effective list does not declare, the control is reported as not evaluated rather than passing jobs it did not check, and `plumber config view` warns about it. In platform mode, Plumber uses the capability list the Platform serves as is.
+
+#### How labels are matched
+
+- Patterns are globs where only `*`, `?`, `[...]` and `\` are special, so `$`, `{` and `}` are literal and `runs-on=${{ github.run_id }}` matches itself. `*` crosses `/`.
+- A job's labels are judged one by one. A label holding an expression is matched on its text as written: `runs-on=*` covers `runs-on=${{ github.run_id }}`. Whitespace inside `${{ }}` is ignored on both sides.
+- A pattern holding an expression requires that expression: `runs-on=${{ github.run_id }}` refuses `runs-on=foo` and `runs-on=${{ inputs.x }}`.
+- GitHub labels match ignoring case, as GitHub routes them. GitLab tags keep their case.
+- On GitHub, the job's labels are its `runs-on:` string, list, or `labels:` of the object form. The single-string form of on-demand runners, `runs-on=${{ github.run_id }}/runner=8cpu-linux-x64`, is split at `/` when every part is `key=value`. A job calling a reusable workflow is not judged itself: the called workflow's jobs are.
+- On GitLab, the job's labels are its `tags:`, or the `default: tags:` it inherits unless it sets its own or `inherit:` turns them off. `parallel: matrix` tags are expanded like a GitHub matrix.
+
+#### Hosted runners
+
+With `forbidGithubOrGitlabHostedRunners`, a job fails when every label it asks for is one the hosted runners carry: GitHub `ubuntu-*`, `windows-*`, `macos-*`, and GitLab.com `saas-*`. A job that also asks for a label they do not carry cannot land on one. On gitlab.com, a job without any tag fails too, since GitLab's hosted runners pick up untagged jobs. On a self-managed GitLab instance this rule never fires.
+
+#### When the runner cannot be known
+
+ISSUE-512 is raised when an expression decides the outcome: no authorized entry is satisfied without guessing its value, or it could hold a forbidden or hosted label. Examples are a GitLab tag from `$RUNNER_TAG` and `runs-on: ${{ inputs.runner }}`. A label is compared through the literal text around its expressions, so `runs-on=${{ inputs.x }}` can never become `ubuntu-latest`. `github.run_id`, `run_number` and `run_attempt` only hold digits, so the on-demand runner label never raises it. A `${{ matrix.* }}` value is expanded and each combination judged.
+
+#### Known limits
+
+- A label shows where a job is routed, not who owns the runner: a maintainer can register a project runner with the tag `corp`, and a repository admin can add a self-hosted runner with any label. A runner `group` is stronger, since the organization decides which repositories a group serves.
+- GitHub larger runners are hosted by GitHub but use your own labels, so `forbidGithubOrGitlabHostedRunners` cannot recognize them.
+- On GitLab, CI/CD variables set in the project settings reach every job without any keyword in the YAML, so scoping on `secrets_access` does not cover them. Use `appliesTo.allJobs: true` for that.
+- A secret fetched by a wrapper script or in a child pipeline generated at run time is only seen if a recognizer matches it.
 
 ### actionsMustBePinnedByCommitSha
 

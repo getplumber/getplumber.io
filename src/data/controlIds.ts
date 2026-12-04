@@ -166,6 +166,7 @@ export const controlIds: Record<string, { id: string; name: string }> = {
     name: "MR approval rules must cover all protected branches",
   },
   mergeRequestSettingsMustBeCompliant: { id: "CTRL-506", name: "MR settings must be compliant" },
+  jobsMustRunOnAuthorizedRunners: { id: "CTRL-511", name: "Jobs must run on authorized runners" },
   numberOfProjectMembersMustRespectQuota: {
     id: "CTRL-507",
     name: "Number of project members must respect a quota",
