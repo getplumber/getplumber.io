@@ -36,6 +36,7 @@ import {
 } from "@/data/issues";
 import { issueSurfaceFor, type IssueSurfaceId, issueSurfaces } from "@/data/issueSurfaces";
 import ProviderBadge from "@/docs/components/mdx-components/ProviderBadge.astro";
+import SurfaceTabs from "@/docs/components/mdx-components/SurfaceTabs.astro";
 import { isCliDocsPath } from "@/docs/js/docsUtils";
 
 const docsBase = isCliDocsPath(Astro.url.pathname) ? "/docs/cli" : "/docs/use-plumber";
@@ -156,7 +157,6 @@ function providerRows(provider: Provider): Row[] {
 type Panel = {
   id: PanelId;
   label: string;
-  icon: string;
   /** "all", a provider, or empty for a tool analyzed whatever the provider. */
   provider: Provider | "all" | "";
   description?: string;
@@ -170,7 +170,6 @@ const panels: Panel[] = [
   {
     id: "all",
     label: "All",
-    icon: "pixel/grid",
     provider: "all",
     groups: splitByStatus(combinedRows),
   },
@@ -188,7 +187,6 @@ const panels: Panel[] = [
     return {
       id: surface.id,
       label: surface.label,
-      icon: surface.icon,
       provider: provider ?? ("" as const),
       description: surface.description,
       groups: splitByStatus(rows),
@@ -203,31 +201,9 @@ function codeSpans(text: string): { text: string; code: boolean }[] {
 
 // Default panel for SSR (the inline script swaps based on URL/storage).
 const defaultPanel: PanelId = issueSurfaces[0].id;
-
-const tabClass =
-  "provider-tab inline-flex shrink-0 items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold leading-tight transition-all border-transparent text-muted-foreground hover:border-border hover:bg-background/70 hover:text-foreground aria-selected:border-border aria-selected:bg-background aria-selected:text-foreground aria-selected:shadow-md aria-selected:ring-2 aria-selected:ring-primary-500/50 aria-selected:ring-offset-2 aria-selected:ring-offset-background";
 ---
 
-<div class="not-content not-prose mt-2 mb-6 flex flex-col gap-2.5 rounded-xl border border-border bg-muted/50 px-4 py-3 shadow-sm ring-1 ring-border/60">
-  <p class="m-0 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-    What Plumber analyzes
-  </p>
-  <div class="flex flex-wrap gap-2" role="tablist" aria-label="What Plumber analyzes">
-    {panels.map((p) => (
-      <button
-        type="button"
-        role="tab"
-        data-surface-tab={p.id}
-        data-surface-provider={p.provider}
-        aria-selected={p.id === defaultPanel ? "true" : "false"}
-        class={tabClass}
-      >
-        <Icon name={p.icon} size="20px" aria-hidden="true" />
-        <span>{p.label}</span>
-      </button>
-    ))}
-  </div>
-</div>
+<SurfaceTabs defaultSurface={defaultPanel} />
 
 {panels.map((p) => {
   const groups = p.groups;
@@ -369,113 +345,3 @@ const tabClass =
     </div>
   );
 })}
-
-<script is:inline>
-  /**
-   * Surface tabs of the issues list. Reads `?s=<surface>`, then `?p=<provider>`
-   * (a link written before the surfaces existed opens that provider's first
-   * tab), then the stored surface, then the stored provider. Selecting a
-   * provider's tab also sets the site-wide provider (`?p=`, localStorage
-   * "plumber:docs:provider"), which the issue detail pages read; a tool's tab
-   * leaves it alone and points its links at it.
-   */
-  (function () {
-    if (window.__plumberIssueSurfaceTabs) return;
-    window.__plumberIssueSurfaceTabs = true;
-
-    const PROVIDER_KEY = "plumber:docs:provider";
-    const SURFACE_KEY = "plumber:docs:issues-surface";
-
-    function read(key) {
-      try {
-        return localStorage.getItem(key);
-      } catch (e) {
-        return null;
-      }
-    }
-
-    function write(key, value) {
-      try {
-        localStorage.setItem(key, value);
-      } catch (e) {
-        /* localStorage unavailable (private mode, etc.); silently ignore. */
-      }
-    }
-
-    function panelFor(surface) {
-      return surface ? document.querySelector('[data-surface-panel="' + surface + '"]') : null;
-    }
-
-    function firstSurfaceOf(provider) {
-      if (!provider) return null;
-      const tab = document.querySelector(
-        '[data-surface-tab][data-surface-provider="' + provider + '"]',
-      );
-      return tab ? tab.getAttribute("data-surface-tab") : null;
-    }
-
-    /** The provider a tool's issue links open on: the reader's, GitLab by default. */
-    function readerProvider() {
-      const fromUrl = new URLSearchParams(window.location.search).get("p");
-      if (fromUrl === "gitlab" || fromUrl === "github") return fromUrl;
-      const stored = read(PROVIDER_KEY);
-      return stored === "gitlab" || stored === "github" ? stored : "gitlab";
-    }
-
-    function setSurface(surface) {
-      const panel = panelFor(surface);
-      if (!panel) return;
-      document.querySelectorAll("[data-surface-panel]").forEach(function (el) {
-        el.classList.toggle("hidden", el !== panel);
-      });
-      document.querySelectorAll("[data-surface-tab]").forEach(function (tab) {
-        const active = tab.getAttribute("data-surface-tab") === surface;
-        tab.setAttribute("aria-selected", active ? "true" : "false");
-      });
-
-      const provider = panel.getAttribute("data-surface-provider") || "";
-      const url = new URL(window.location.href);
-      url.searchParams.set("s", surface);
-      if (provider) url.searchParams.set("p", provider);
-      window.history.replaceState({}, "", url.toString());
-      write(SURFACE_KEY, surface);
-      if (provider) write(PROVIDER_KEY, provider);
-
-      if (!provider) {
-        const target = readerProvider();
-        panel.querySelectorAll('a[href*="/issues/ISSUE-"]').forEach(function (a) {
-          const href = (a.getAttribute("href") || "").split("?")[0];
-          a.setAttribute("href", href + "?p=" + target);
-        });
-      }
-    }
-
-    function initialSurface() {
-      const params = new URLSearchParams(window.location.search);
-      const candidates = [
-        params.get("s"),
-        firstSurfaceOf(params.get("p")),
-        read(SURFACE_KEY),
-        firstSurfaceOf(read(PROVIDER_KEY)),
-      ];
-      for (let i = 0; i < candidates.length; i++) {
-        if (panelFor(candidates[i])) return candidates[i];
-      }
-      const first = document.querySelector('[data-surface-tab][aria-selected="true"]');
-      return first ? first.getAttribute("data-surface-tab") : null;
-    }
-
-    function init() {
-      if (!document.querySelector("[data-surface-tab]")) return;
-      setSurface(initialSurface());
-    }
-
-    init();
-    document.addEventListener("astro:page-load", init);
-    document.addEventListener("click", function (event) {
-      const tab =
-        event.target instanceof Element ? event.target.closest("[data-surface-tab]") : null;
-      if (tab) setSurface(tab.getAttribute("data-surface-tab"));
-    });
-  })();
-</script>

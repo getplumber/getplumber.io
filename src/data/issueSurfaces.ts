@@ -13,7 +13,7 @@
  * `controlConfigKey`. A control absent from the maps below reads the CI
  * configuration, which is the case for most of them.
  */
-import type { Provider } from "@/data/issues";
+import { issues, isVisibleProviderContent, type Provider } from "@/data/issues";
 
 export type IssueSurfaceId =
   "gitlab-ci" | "gitlab-project" | "github-workflows" | "github-repository" | "mise";
@@ -109,4 +109,23 @@ export function issueSurfaceFor(provider: Provider, controlConfigKey: string): I
     return gitlabProjectControls.has(controlConfigKey) ? "gitlab-project" : "gitlab-ci";
   }
   return githubRepositoryControls.has(controlConfigKey) ? "github-repository" : "github-workflows";
+}
+
+/**
+ * Every control with a visible issue, by `controlConfigKey`, with the surfaces
+ * it is analyzed on: one for a provider-specific control or a tool, two for a
+ * control shared by both providers.
+ */
+export function controlSurfaces(): Record<string, IssueSurfaceId[]> {
+  const out: Record<string, IssueSurfaceId[]> = {};
+  for (const doc of Object.values(issues)) {
+    for (const provider of ["gitlab", "github"] as const) {
+      const content = doc[provider];
+      if (!content || !isVisibleProviderContent(content)) continue;
+      const surface = issueSurfaceFor(provider, content.controlConfigKey);
+      const list = (out[content.controlConfigKey] ??= []);
+      if (!list.includes(surface)) list.push(surface);
+    }
+  }
+  return out;
 }

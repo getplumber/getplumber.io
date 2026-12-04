@@ -1,0 +1,150 @@
+---
+/**
+ * The surface tabs of the controls configuration page. Each control block is
+ * written once in the page; a tab only hides the blocks, index tables and
+ * sections of the other surfaces, so a control read on both providers shows
+ * under its GitHub tab and its GitLab tab from that single block.
+ *
+ * A control block is a `###` heading whose id is a control name, with what
+ * follows it up to the next heading of that level. Its surfaces come from the
+ * same data as the issues list (`controlSurfaces`). An index group is a
+ * paragraph holding only a bold surface label, with the table under it.
+ *
+ * A link to a block the current tab hides switches back to All, so an anchor
+ * always lands on its control.
+ */
+import { controlSurfaces, issueSurfaces } from "@/data/issueSurfaces";
+import SurfaceTabs from "@/docs/components/mdx-components/SurfaceTabs.astro";
+
+const surfacesByHeadingId = Object.fromEntries(
+  Object.entries(controlSurfaces()).map(([control, surfaces]) => [control.toLowerCase(), surfaces]),
+);
+const surfaceByLabel = Object.fromEntries(issueSurfaces.map((s) => [s.label, s.id]));
+---
+
+<SurfaceTabs defaultSurface="all" />
+
+<div
+  hidden
+  data-control-surfaces={JSON.stringify(surfacesByHeadingId)}
+  data-surface-labels={JSON.stringify(surfaceByLabel)}
+></div>
+
+<script is:inline>
+  (function () {
+    if (window.__plumberControlSurfaceFilter) return;
+    window.__plumberControlSurfaceFilter = true;
+
+    function show(el, visible) {
+      el.style.display = visible ? "" : "none";
+    }
+
+    /** The surface label of an index group paragraph (`**GitLab CI**`), or null. */
+    function groupLabel(el) {
+      if (el.tagName !== "P" || el.children.length !== 1) return null;
+      const strong = el.firstElementChild;
+      if (strong.tagName !== "STRONG") return null;
+      return strong.textContent === el.textContent ? strong.textContent.trim() : null;
+    }
+
+    function apply(surface) {
+      const data = document.querySelector("[data-control-surfaces]");
+      const content = data ? data.closest(".docs-markdown-content") : null;
+      if (!content) return;
+      const surfaces = JSON.parse(data.getAttribute("data-control-surfaces"));
+      const labels = JSON.parse(data.getAttribute("data-surface-labels"));
+      const all = surface === "all";
+
+      const sections = [];
+      let section = null;
+      let inIndex = false;
+      let inGroup = false;
+      let groupShown = true;
+      let inControl = false;
+      let controlShown = true;
+
+      Array.prototype.forEach.call(content.children, function (el) {
+        if (el.tagName === "H2") {
+          section = { lead: [el], hasControls: false, anyShown: false };
+          sections.push(section);
+          inIndex = el.id === "controls-index";
+          inGroup = false;
+          inControl = false;
+          return;
+        }
+        if (!section) return;
+
+        if (inIndex) {
+          const label = groupLabel(el);
+          if (label !== null && labels[label]) {
+            inGroup = true;
+            groupShown = all || labels[label] === surface;
+            show(el, groupShown);
+          } else if (inGroup && (el.tagName === "TABLE" || el.querySelector("table"))) {
+            show(el, groupShown);
+          } else {
+            inGroup = false;
+          }
+          return;
+        }
+
+        if (el.tagName === "H3") {
+          const own = surfaces[el.id];
+          inControl = !!own;
+          if (own) {
+            section.hasControls = true;
+            controlShown = all || own.indexOf(surface) !== -1;
+            if (controlShown) section.anyShown = true;
+          }
+        }
+        if (inControl) show(el, controlShown);
+        else section.lead.push(el);
+      });
+
+      sections.forEach(function (s) {
+        if (!s.hasControls) return;
+        s.lead.forEach(function (el) {
+          show(el, s.anyShown);
+        });
+      });
+
+      document.querySelectorAll("#docs-page-toc .toc-link").forEach(function (link) {
+        const href = link.getAttribute("href") || "";
+        const target = href.charAt(0) === "#" ? document.getElementById(href.slice(1)) : null;
+        const visible = !target || target.style.display !== "none";
+        link.style.display = visible ? "" : "none";
+        link.setAttribute("aria-hidden", visible ? "false" : "true");
+      });
+    }
+
+    /** An anchor to a block the tab hides: back to All, then to the block. */
+    function revealHashTarget() {
+      const id = decodeURIComponent(window.location.hash.slice(1));
+      const target = id ? document.getElementById(id) : null;
+      if (!target || target.style.display !== "none" || !window.plumberSetSurface) return;
+      window.plumberSetSurface("all", true);
+      target.scrollIntoView();
+    }
+
+    function current() {
+      const tab = document.querySelector('[data-surface-tab][aria-selected="true"]');
+      return tab ? tab.getAttribute("data-surface-tab") : "all";
+    }
+
+    document.addEventListener("plumber:surface", function (event) {
+      apply(event.detail.surface);
+    });
+    window.addEventListener("hashchange", revealHashTarget);
+    document.addEventListener("astro:page-load", revealHashTarget);
+    function start() {
+      apply(current());
+      revealHashTarget();
+    }
+    // The filter sits above the blocks it filters: wait for the rest of the page.
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", start, { once: true });
+    } else {
+      start();
+    }
+  })();
+</script>
