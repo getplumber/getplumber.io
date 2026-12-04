@@ -1,0 +1,181 @@
+---
+/**
+ * The "What Plumber analyzes" tab row: All, then one tab per surface (see
+ * `@/data/issueSurfaces`). Shared by the issues list, which shows one panel per
+ * tab, and the controls configuration page, which filters its control blocks.
+ *
+ * The row only selects: the inline script keeps the tab, the URL and the
+ * stored choice in step, shows the matching `[data-surface-panel]` when the
+ * page renders panels, and announces every selection with a `plumber:surface`
+ * event on `document` for a page that filters something else.
+ *
+ * The tab is carried as `?s=<surface>`. The site-wide provider choice
+ * (`?p=gitlab|github|all`, localStorage "plumber:docs:provider") keeps its
+ * meaning: a provider's tab sets it, a tool's tab leaves it alone, and a link
+ * carrying only `?p=` opens that provider's first tab, so links written before
+ * the surfaces existed still land on the right provider.
+ */
+import { Icon } from "astro-icon/components";
+
+import { type IssueSurfaceId, issueSurfaces } from "@/data/issueSurfaces";
+
+interface Props {
+  /** The tab selected before the script runs, and when nothing else decides. */
+  defaultSurface?: IssueSurfaceId | "all";
+}
+
+const { defaultSurface = "all" } = Astro.props;
+
+const tabs = [
+  { id: "all", label: "All", icon: "pixel/grid", provider: "all" },
+  ...issueSurfaces.map((s) => ({
+    id: s.id,
+    label: s.label,
+    icon: s.icon,
+    provider: s.provider ?? "",
+  })),
+];
+
+const tabClass =
+  "provider-tab inline-flex shrink-0 items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold leading-tight transition-all border-transparent text-muted-foreground hover:border-border hover:bg-background/70 hover:text-foreground aria-selected:border-border aria-selected:bg-background aria-selected:text-foreground aria-selected:shadow-md aria-selected:ring-2 aria-selected:ring-primary-500/50 aria-selected:ring-offset-2 aria-selected:ring-offset-background";
+---
+
+<div class="not-content not-prose mt-2 mb-6 flex flex-col gap-2.5 rounded-xl border border-border bg-muted/50 px-4 py-3 shadow-sm ring-1 ring-border/60">
+  <p class="m-0 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+    What Plumber analyzes
+  </p>
+  <div class="flex flex-wrap gap-2" role="tablist" aria-label="What Plumber analyzes">
+    {tabs.map((t) => (
+      <button
+        type="button"
+        role="tab"
+        data-surface-tab={t.id}
+        data-surface-provider={t.provider}
+        data-surface-default={t.id === defaultSurface ? "true" : undefined}
+        aria-selected={t.id === defaultSurface ? "true" : "false"}
+        class={tabClass}
+      >
+        <Icon name={t.icon} size="20px" aria-hidden="true" />
+        <span>{t.label}</span>
+      </button>
+    ))}
+  </div>
+</div>
+
+<script is:inline>
+  /**
+   * Surface tabs. Reads `?s=<surface>`, then `?p=<provider>` (that provider's
+   * first tab), then the stored surface, then the stored provider, then the
+   * page's default tab.
+   */
+  (function () {
+    if (window.plumberSetSurface) return;
+
+    const PROVIDER_KEY = "plumber:docs:provider";
+    const SURFACE_KEY = "plumber:docs:surface";
+
+    function read(key) {
+      try {
+        return localStorage.getItem(key);
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function write(key, value) {
+      try {
+        localStorage.setItem(key, value);
+      } catch (e) {
+        /* localStorage unavailable (private mode, etc.); silently ignore. */
+      }
+    }
+
+    function tabFor(surface) {
+      return surface ? document.querySelector('[data-surface-tab="' + surface + '"]') : null;
+    }
+
+    function firstSurfaceOf(provider) {
+      if (!provider) return null;
+      const tab = document.querySelector(
+        '[data-surface-tab][data-surface-provider="' + provider + '"]',
+      );
+      return tab ? tab.getAttribute("data-surface-tab") : null;
+    }
+
+    /** The provider a tool's issue links open on: the reader's, GitLab by default. */
+    function readerProvider() {
+      const fromUrl = new URLSearchParams(window.location.search).get("p");
+      if (fromUrl === "gitlab" || fromUrl === "github") return fromUrl;
+      const stored = read(PROVIDER_KEY);
+      return stored === "gitlab" || stored === "github" ? stored : "gitlab";
+    }
+
+    /**
+     * Select a tab. `remember` writes the choice to the URL and to storage; the
+     * page's default tab, applied when nothing else decides, is not a choice.
+     */
+    function setSurface(surface, remember) {
+      const selected = tabFor(surface);
+      if (!selected) return;
+      document.querySelectorAll("[data-surface-tab]").forEach(function (tab) {
+        tab.setAttribute("aria-selected", tab === selected ? "true" : "false");
+      });
+
+      const provider = selected.getAttribute("data-surface-provider") || "";
+      if (remember !== false) {
+        const url = new URL(window.location.href);
+        url.searchParams.set("s", surface);
+        if (provider) url.searchParams.set("p", provider);
+        window.history.replaceState({}, "", url.toString());
+        write(SURFACE_KEY, surface);
+        if (provider) write(PROVIDER_KEY, provider);
+      }
+
+      const panel = document.querySelector('[data-surface-panel="' + surface + '"]');
+      if (panel) {
+        document.querySelectorAll("[data-surface-panel]").forEach(function (el) {
+          el.classList.toggle("hidden", el !== panel);
+        });
+        if (!provider) {
+          const target = readerProvider();
+          panel.querySelectorAll('a[href*="/issues/ISSUE-"]').forEach(function (a) {
+            const href = (a.getAttribute("href") || "").split("?")[0];
+            a.setAttribute("href", href + "?p=" + target);
+          });
+        }
+      }
+
+      document.dispatchEvent(new CustomEvent("plumber:surface", { detail: { surface: surface } }));
+    }
+
+    function init() {
+      if (!document.querySelector("[data-surface-tab]")) return;
+      const params = new URLSearchParams(window.location.search);
+      const candidates = [
+        params.get("s"),
+        firstSurfaceOf(params.get("p")),
+        read(SURFACE_KEY),
+        firstSurfaceOf(read(PROVIDER_KEY)),
+      ];
+      for (let i = 0; i < candidates.length; i++) {
+        if (tabFor(candidates[i])) return setSurface(candidates[i], true);
+      }
+      const fallback = document.querySelector('[data-surface-tab][data-surface-default="true"]');
+      if (fallback) setSurface(fallback.getAttribute("data-surface-tab"), false);
+    }
+
+    window.plumberSetSurface = setSurface;
+    // The row sits above what it drives: wait for the rest of the page.
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", init, { once: true });
+    } else {
+      init();
+    }
+    document.addEventListener("astro:page-load", init);
+    document.addEventListener("click", function (event) {
+      const tab =
+        event.target instanceof Element ? event.target.closest("[data-surface-tab]") : null;
+      if (tab) setSurface(tab.getAttribute("data-surface-tab"), true);
+    });
+  })();
+</script>

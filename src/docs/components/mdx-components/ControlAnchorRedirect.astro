@@ -1,0 +1,29 @@
+<script is:inline>
+  /**
+   * The control blocks used to live on this page and now live on the controls
+   * index. A link written before the split (`#branchmustbeprotected`) names an
+   * anchor this page no longer has: send it to the same anchor on the index.
+   *
+   * This comment lives inside the script on purpose: a frontmatter fence
+   * holding only a comment breaks vite's dependency scan (see the note in
+   * the git history of ProviderTabsScript.astro).
+   */
+  (function () {
+    function redirect() {
+      if (!/\/controls-configuration\/?$/.test(window.location.pathname)) return;
+      const id = decodeURIComponent(window.location.hash.slice(1));
+      if (!id || document.getElementById(id)) return;
+      const target = window.location.pathname.replace(
+        /controls-configuration(\/?)$/,
+        "controls-index$1",
+      );
+      window.location.replace(target + window.location.search + window.location.hash);
+    }
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", redirect, { once: true });
+    } else {
+      redirect();
+    }
+    window.addEventListener("hashchange", redirect);
+  })();
+</script>

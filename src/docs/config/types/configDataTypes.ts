@@ -88,6 +88,11 @@ export interface DocsSection {
     /** Path in the default locale, e.g. /docs/use-plumber/controls */
     href: string;
     indent?: boolean;
+    /**
+     * Places the link among the section's pages, before the first page whose
+     * sidebar order is higher. Without it the link comes after the pages.
+     */
+    order?: number;
   }>;
 }
 

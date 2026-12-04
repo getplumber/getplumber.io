@@ -1,3 +1,6 @@
+import { fileURLToPath, URL } from "node:url";
+
+import { unified } from "@astrojs/markdown-remark";
 import mdx from "@astrojs/mdx";
 import react from "@astrojs/react";
 import sitemap from "@astrojs/sitemap";
@@ -5,9 +8,6 @@ import vercel from "@astrojs/vercel";
 import keystatic from "@keystatic/astro";
 import compress from "@playform/compress";
 import tailwindcss from "@tailwindcss/vite";
-import { fileURLToPath, URL } from "node:url";
-
-import { unified } from "@astrojs/markdown-remark";
 import { defineConfig, sharpImageService } from "astro/config";
 import AutoImport from "astro-auto-import";
 import expressiveCode from "astro-expressive-code";
@@ -79,6 +79,8 @@ export default defineConfig({
         "@/docs/components/mdx-components/TabsList.astro",
         "@/docs/components/mdx-components/TabsTrigger.astro",
         "@/docs/components/mdx-components/IssuesList.astro",
+        "@/docs/components/mdx-components/ControlSurfaceFilter.astro",
+        "@/docs/components/mdx-components/ControlAnchorRedirect.astro",
         "@/docs/components/mdx-components/NewControlsTable.astro",
         "@/docs/components/mdx-components/ProviderTabs.astro",
         "@/docs/components/mdx-components/Stats.astro",

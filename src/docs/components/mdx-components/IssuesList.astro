@@ -1,11 +1,17 @@
 ---
 /**
- * Renders the full list of Plumber issues grouped by category,
- * with a GitLab / GitHub / All tab toggle at the top. Every list is rendered
- * server-side; the inactive ones are hidden via class. The active tab is
- * persisted to localStorage under "plumber:docs:provider" and synced
- * to the URL as `?p=gitlab|github|all` so links into the issue detail page
- * preserve the choice.
+ * Renders the full list of Plumber issues behind one tab per surface, the
+ * part of a repository a control reads (see `@/data/issueSurfaces`): GitHub
+ * workflows, GitHub repository, the tools analyzed independently of the
+ * provider (mise), GitLab CI, GitLab project, preceded by an "All" tab. Inside a tab
+ * the issues stay grouped by category. Every list is rendered server-side; the
+ * inactive ones are hidden via class.
+ *
+ * The active tab is synced to the URL as `?s=<surface>`. The site-wide provider
+ * choice (`?p=gitlab|github|all`, localStorage "plumber:docs:provider") keeps
+ * its meaning: a provider's tab sets it, a tool's tab leaves it alone, and a
+ * link carrying only `?p=` opens that provider's first tab, so links written
+ * before the surfaces existed still land on the right provider.
  *
  * The "All" panel lists each issue code exactly once: a code appears when it
  * is visible for at least one provider, carries the badges of the providers
@@ -28,16 +34,10 @@ import {
   type Provider,
   SHOW_ROADMAP,
 } from "@/data/issues";
+import { issueSurfaceFor, type IssueSurfaceId, issueSurfaces } from "@/data/issueSurfaces";
 import ProviderBadge from "@/docs/components/mdx-components/ProviderBadge.astro";
-import ProviderTabs from "@/docs/components/mdx-components/ProviderTabs.astro";
+import SurfaceTabs from "@/docs/components/mdx-components/SurfaceTabs.astro";
 import { isCliDocsPath } from "@/docs/js/docsUtils";
-
-interface Props {
-  /** When false, render only issue panels (tabs live elsewhere on the page). */
-  showProviderTabs?: boolean;
-}
-
-const { showProviderTabs = true } = Astro.props;
 
 const docsBase = isCliDocsPath(Astro.url.pathname) ? "/docs/cli" : "/docs/use-plumber";
 
@@ -83,7 +83,7 @@ function groupByCategory(rows: Row[]): Map<string, Row[]> {
   return grouped;
 }
 
-type PanelId = Provider | "all";
+type PanelId = IssueSurfaceId | "all";
 
 // Within a provider, rows are split into a shipping group (status !== "roadmap")
 // and a roadmap group. Each group is then category-grouped. We do this on the
@@ -143,43 +143,67 @@ const combinedRows: Row[] = Object.entries(issues)
     };
   });
 
-const panels: { id: PanelId; label: string; groups: ProviderGroups }[] = [
+function providerRows(provider: Provider): Row[] {
+  return Object.entries(issues)
+    .filter(([, doc]) => doc[provider] != null && isVisibleProviderContent(doc[provider]!))
+    .map(([code, doc]) => ({
+      code,
+      content: doc[provider]!,
+      title: issueDisplayTitle(doc, provider)!,
+      linkProvider: provider,
+    }));
+}
+
+type Panel = {
+  id: PanelId;
+  label: string;
+  /** "all", a provider, or empty for a tool analyzed whatever the provider. */
+  provider: Provider | "all" | "";
+  description?: string;
+  groups: ProviderGroups;
+};
+
+// A provider surface lists that provider's rows whose control reads it. A tool
+// surface lists each of its codes once, without provider badges: the code is
+// the same on both providers, and its link follows the reader's provider.
+const panels: Panel[] = [
   {
-    id: "gitlab",
-    label: "GitLab",
-    groups: splitByStatus(
-      Object.entries(issues)
-        .filter(([, doc]) => doc.gitlab != null && isVisibleProviderContent(doc.gitlab))
-        .map(([code, doc]) => ({
-          code,
-          content: doc.gitlab!,
-          title: issueDisplayTitle(doc, "gitlab")!,
-          linkProvider: "gitlab" as Provider,
-        })),
-    ),
+    id: "all",
+    label: "All",
+    provider: "all",
+    groups: splitByStatus(combinedRows),
   },
-  {
-    id: "github",
-    label: "GitHub",
-    groups: splitByStatus(
-      Object.entries(issues)
-        .filter(([, doc]) => doc.github != null && isVisibleProviderContent(doc.github))
-        .map(([code, doc]) => ({
-          code,
-          content: doc.github!,
-          title: issueDisplayTitle(doc, "github")!,
-          linkProvider: "github" as Provider,
-        })),
-    ),
-  },
-  { id: "all", label: "All", groups: splitByStatus(combinedRows) },
+  ...issueSurfaces.map((surface) => {
+    const provider = surface.provider;
+    const rows = provider
+      ? providerRows(provider).filter(
+          (row) => issueSurfaceFor(provider, row.content.controlConfigKey) === surface.id,
+        )
+      : combinedRows
+          .filter(
+            (row) => issueSurfaceFor(row.linkProvider, row.content.controlConfigKey) === surface.id,
+          )
+          .map((row) => ({ ...row, providers: undefined, altTitle: undefined }));
+    return {
+      id: surface.id,
+      label: surface.label,
+      provider: provider ?? ("" as const),
+      description: surface.description,
+      groups: splitByStatus(rows),
+    };
+  }),
 ];
 
+/** Inline `code` spans of a surface description. */
+function codeSpans(text: string): { text: string; code: boolean }[] {
+  return text.split("`").map((part, i) => ({ text: part, code: i % 2 === 1 }));
+}
+
 // Default panel for SSR (the inline script swaps based on URL/storage).
-const defaultProvider: PanelId = "gitlab";
+const defaultPanel: PanelId = issueSurfaces[0].id;
 ---
 
-{showProviderTabs && <ProviderTabs defaultProvider={defaultProvider} includeAll={true} />}
+<SurfaceTabs defaultSurface={defaultPanel} />
 
 {panels.map((p) => {
   const groups = p.groups;
@@ -188,16 +212,28 @@ const defaultProvider: PanelId = "gitlab";
   const hasContent = hasShipping || hasRoadmap;
   return (
     <div
-      data-provider-panel={p.id}
-      class:list={["provider-panel not-prose mt-6", p.id === defaultProvider ? "" : "hidden"]}
+      data-surface-panel={p.id}
+      data-surface-provider={p.provider}
+      class:list={["provider-panel not-prose mt-6", p.id === defaultPanel ? "" : "hidden"]}
     >
+      {p.description && (
+        <p class="mb-6 text-sm text-muted-foreground">
+          {codeSpans(p.description).map((part) =>
+            part.code ? (
+              <code class="bg-muted px-1.5 py-0.5 rounded text-foreground">{part.text}</code>
+            ) : (
+              part.text
+            ),
+          )}
+        </p>
+      )}
       {!hasContent && (
         <p class="text-sm text-muted-foreground">
           {p.id === "all" ? "No issues yet." : `No ${p.label} issues yet.`}
         </p>
       )}
 
-      {SHOW_ROADMAP && hasShipping && hasRoadmap && p.id === "gitlab" && (
+      {SHOW_ROADMAP && hasShipping && hasRoadmap && p.id === defaultPanel && (
         <div class="mb-6 flex items-center gap-2 text-base font-semibold text-foreground">
           <span class="text-amber-600 dark:text-amber-400">★</span>
           <span>Currently shipping</span>

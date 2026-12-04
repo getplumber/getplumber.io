@@ -224,9 +224,7 @@ export const getDocsBreadcrumbs = async (
       sectionSegment,
       ...locales.map((loc) => `${loc}/${sectionSegment}`),
     ]);
-    const landing = allDocs.find(
-      (entry) => landingIds.has(entry.id) && entry.data.draft !== true,
-    );
+    const landing = allDocs.find((entry) => landingIds.has(entry.id) && entry.data.draft !== true);
     if (landing) {
       // Use the landing page's own title so the crumb name matches the H1 of
       // the page it links to (sidebar labels are tuned for the nav, not SERPs).
@@ -270,10 +268,23 @@ export const getAdjacentPages = async (currentId: string, locale: LocaleType, ta
 
   const navLinkSectionIndex = orderedSectionIds.length;
 
+  // A page linked from another section's sidebar (Issues, under CLI) is paged
+  // where the sidebar shows it: in that section, at the link's order.
+  const navLinkPlacement = new Map<string, { section: string; order?: number }>();
+  for (const section of tab?.sections ?? []) {
+    for (const link of section.navLinks ?? []) {
+      const contentId = hrefToContentId(link.href);
+      if (contentId) navLinkPlacement.set(contentId, { section: section.id, order: link.order });
+    }
+  }
+  const sectionOf = (id: string) => navLinkPlacement.get(id)?.section ?? id.split("/")[0];
+  const orderOf = (doc: (typeof filteredDocs)[number]) =>
+    navLinkPlacement.get(doc.id)?.order ?? doc.data.sidebar?.order;
+
   // Sort docs by section order and then by sidebar order
   const sortedDocs = filteredDocs.sort((a, b) => {
-    const [aSection] = a.id.split("/");
-    const [bSection] = b.id.split("/");
+    const aSection = sectionOf(a.id);
+    const bSection = sectionOf(b.id);
 
     // Nav-linked shared content (e.g. controls/issues on CLI tab) follows tab sections
     const aSectionIndex = sectionIndexMap.get(aSection) ?? navLinkSectionIndex;
@@ -285,8 +296,8 @@ export const getAdjacentPages = async (currentId: string, locale: LocaleType, ta
     }
 
     // If in same section, sort by sidebar order if available
-    const aOrder = a.data.sidebar?.order;
-    const bOrder = b.data.sidebar?.order;
+    const aOrder = orderOf(a);
+    const bOrder = orderOf(b);
 
     if (aOrder !== undefined && bOrder !== undefined) {
       return aOrder - bOrder;

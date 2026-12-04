@@ -1,0 +1,22 @@
+---
+title: Issue statuses
+seoTitle: Issue Statuses - Plumber Platform
+description: "The four statuses an issue carries in the Plumber Platform (Detected, In progress, Dismissed, Fixed) and how an issue moves between them."
+sidebar:
+  order: 6
+  label: Issue statuses
+---
+
+In the Plumber Platform, an issue carries one of four statuses:
+
+- **Detected:** the default state of a newly discovered issue.
+- **In progress:** somebody started working on the fix.
+- **Dismissed:** somebody assessed the issue and set it aside. A dismissed issue stays ignored when a later analysis detects it again.
+- **Fixed:** the issue is fixed, or no longer detected. Reintroduced and detected again, it goes back to **Detected**.
+
+The usual lifecycle:
+<div style={{maxWidth: "480px"}}>
+<img src="/docs/use-plumber/img/issue_status_diagram.svg" alt="Diagram of the Issue status lifecycle on Plumber" />
+</div>
+
+For what each issue means and how to fix it, see the [Issues](/docs/use-plumber/issues) list.

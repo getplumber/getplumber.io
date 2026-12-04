@@ -455,7 +455,7 @@ Each attack path names its **entry** (what to search for in your pipeline), the 
 
 ### Configuration
 
-The `gitlab.controls:` section of a schema v2 `.plumber.yaml`. With `extends: plumber:default` on top, this file is an [overlay](/docs/cli/configuration): every control keeps its baseline setting and you list only what you change. Without `extends`, the file is the complete policy and a control left out does not run. Every field of every control, with its type and default, is listed in the [Controls configuration](/docs/cli/controls-configuration) reference.
+The `gitlab.controls:` section of a schema v2 `.plumber.yaml`. With `extends: plumber:default` on top, this file is an [overlay](/docs/cli/configuration): every control keeps its baseline setting and you list only what you change. Without `extends`, the file is the complete policy and a control left out does not run. Every field of every control, with its type and default, is listed in the [Controls index](/docs/cli/controls-index) reference.
 
 ```yaml
 extends: plumber:default
@@ -688,10 +688,10 @@ The complete, always-current catalogs and command reference:
     </div>
   </a>
 
-  <a href="/docs/cli/controls-configuration" class="group block rounded-2xl border bg-card text-card-foreground shadow-sm no-underline transition-colors hover:border-primary/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+  <a href="/docs/cli/controls-index" class="group block rounded-2xl border bg-card text-card-foreground shadow-sm no-underline transition-colors hover:border-primary/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
     <div class="flex flex-col space-y-2 p-6">
       <div class="text-lg font-semibold tracking-tight text-card-foreground">
-        <Icon name="pixel/list-box" size="24px" class="inline align-text-bottom mr-1" /> Controls configuration
+        <Icon name="pixel/list-box" size="24px" class="inline align-text-bottom mr-1" /> Controls index
       </div>
       <div class="text-muted-foreground text-sm">Every GitLab control with its id, fields and defaults, as copy-paste-ready YAML.</div>
     </div>

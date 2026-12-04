@@ -33,7 +33,8 @@ const sidebarNavData: DocsSidebarNavData = {
           // Issues is the catalog: every control is reached from its issues (by its
           // CTRL-nnn id) and configured on the Controls configuration page.
           navLinks: [
-            { text: "Issues", href: "/docs/use-plumber/issues" },
+            // Just before Configuration (order 5).
+            { text: "Issues", href: "/docs/use-plumber/issues", order: 4.5 },
             // Last on purpose: the detailed walk-through of the analysis, read after the rest.
             { text: "How the analysis works", href: "/docs/cli/how-the-analysis-works" },
           ],
