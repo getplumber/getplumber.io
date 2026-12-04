@@ -97,10 +97,6 @@ Every control of the Plumber CLI, grouped by what it analyzes, as on the [Issues
 | `CTRL-507` | [`numberOfProjectMembersMustRespectQuota`](#numberofprojectmembersmustrespectquota) | off | 507 |
 | `CTRL-601` | [`projectMustHaveSecurityPolicySource`](#projectmusthavesecuritypolicysource) | off | 601 |
 
-<Aside variant="info">
-  Eight GitLab controls also accept a block under `github.controls`: `containerImageMustComeFromAuthorizedSources`, `includesMustBeUpToDate`, `includesMustNotUseForbiddenVersions`, `pipelineMustIncludeComponent`, `pipelineMustIncludeTemplate`, `pipelineMustNotIncludeHardcodedJobs`, `pipelineMustNotOverrideJobVariables` and `pipelineMustNotUseUnsafeVariableExpansion`. The block is parsed and validated, but these controls are not active on GitHub yet and produce no finding there.
-</Aside>
-
 ## Controls
 
 <Aside variant="info" title="Reading the tables">
