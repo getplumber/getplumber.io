@@ -42,8 +42,9 @@ const CLI_PROVIDER_SIDEBAR_RANK: Record<string, number> = {
   "cli/github": 3,
   "cli/gitlab": 4,
   "cli/configuration": 5,
-  "cli/controls-configuration": 6,
-  "cli/reference": 7,
+  "cli/controls-index": 6,
+  "cli/controls-configuration": 7,
+  "cli/reference": 8,
 };
 
 function sidebarSortRank(item: { contentId: string; order?: number }): number {
@@ -486,32 +487,49 @@ for (const id of sections) {
       const sectionConfig = getSectionById(section, sectionId, currLocale);
       const sectionNavLinks = sectionConfig?.navLinks ?? [];
       const sectionTitle = getSectionTitle(section, sectionId, currLocale);
+      const renderDoc = (doc: (typeof docsBySection)[string][number]) => (
+        <SidebarLink
+          link={doc.link}
+          text={doc.text}
+          indent={doc.indent}
+          badge={doc.badge}
+          icon={doc.icon}
+          highlightDescendants={doc.contentId === "use-plumber/issues"}
+        />
+      );
+      const renderNavLink = (item: (typeof sectionNavLinks)[number]) => {
+        const link = getLocalizedRoute(currLocale, resolveSharedDocsHref(item.href, sectionId));
+        const issuesContentId = `${hrefToContentId(item.href)?.replace(/\/index$/, "")}`;
+        const isIssuesNavLink = issuesContentId?.endsWith("/issues");
+
+        return (
+          <SidebarLink
+            link={link}
+            text={item.text}
+            indent={item.indent}
+            highlightDescendants={isIssuesNavLink}
+          />
+        );
+      };
+      // A nav link with an `order` sits among the section's pages, before the
+      // first page of a higher order; one without stays after them.
+      const sectionDocs = docsBySection[section];
+      const placedNavLinks = sectionNavLinks.filter((item) => item.order !== undefined);
+      const navLinksBefore = (index: number) =>
+        placedNavLinks.filter((item) => {
+          const slot = sectionDocs.findIndex((doc) => (doc.order ?? Infinity) > item.order!);
+          return (slot === -1 ? sectionDocs.length : slot) === index;
+        });
       const sectionLinks = (
         <ul class="flex flex-col gap-1">
-          {docsBySection[section].map((doc) => (
-            <SidebarLink
-              link={doc.link}
-              text={doc.text}
-              indent={doc.indent}
-              badge={doc.badge}
-              icon={doc.icon}
-              highlightDescendants={doc.contentId === "use-plumber/issues"}
-            />
+          {sectionDocs.map((doc, index) => (
+            <>
+              {navLinksBefore(index).map(renderNavLink)}
+              {renderDoc(doc)}
+            </>
           ))}
-          {sectionNavLinks.map((item) => {
-            const link = getLocalizedRoute(currLocale, resolveSharedDocsHref(item.href, sectionId));
-            const issuesContentId = `${hrefToContentId(item.href)?.replace(/\/index$/, "")}`;
-            const isIssuesNavLink = issuesContentId?.endsWith("/issues");
-
-            return (
-              <SidebarLink
-                link={link}
-                text={item.text}
-                indent={item.indent}
-                highlightDescendants={isIssuesNavLink}
-              />
-            );
-          })}
+          {navLinksBefore(sectionDocs.length).map(renderNavLink)}
+          {sectionNavLinks.filter((item) => item.order === undefined).map(renderNavLink)}
         </ul>
       );
       // A folded section: the pixel label becomes the disclosure summary, open on

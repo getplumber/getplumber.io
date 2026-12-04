@@ -1,6 +1,6 @@
 ---
 /**
- * The surface tabs of the controls configuration page. Each control block is
+ * The surface tabs of the controls index page. Each control block is
  * written once in the page; a tab only hides the blocks, index tables and
  * sections of the other surfaces, so a control read on both providers shows
  * under its GitHub tab and its GitLab tab from that single block.
@@ -67,7 +67,7 @@ const surfaceByLabel = Object.fromEntries(issueSurfaces.map((s) => [s.label, s.i
         if (el.tagName === "H2") {
           section = { lead: [el], hasControls: false, anyShown: false };
           sections.push(section);
-          inIndex = el.id === "controls-index";
+          inIndex = el.id === "index";
           inGroup = false;
           inControl = false;
           return;
