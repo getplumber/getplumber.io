@@ -12,6 +12,7 @@ export const categorySortPrefix: Record<string, number> = {
   "Third-party actions": 7,
   "Workflow triggers and permissions": 8,
   "Repository hygiene": 9,
+  "Package Managers and Lockfiles": 10,
 };
 
 export function categoryOrderRank(category: string): number {

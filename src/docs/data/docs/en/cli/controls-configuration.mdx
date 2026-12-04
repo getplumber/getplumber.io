@@ -21,7 +21,7 @@ The field-by-field reference for the `gitlab.controls:` and `github.controls:` s
 
 ### Where a block lives
 
-Every control is a block under `gitlab.controls.<name>` or `github.controls.<name>` in a schema `version: "2.0"` file. The block name is the name you pass to `--controls` and `--skip-controls`, and the `controlName` of its findings in the JSON report.
+Every control is a block under `gitlab.controls.<name>` or `github.controls.<name>` in a schema `version: "2.0"` file. The block name is the name you pass to `--controls` and `--skip-controls`, and the `controlName` of its findings in the JSON report. The one exception is [`mise-en-place`](#mise-en-place), configured by a top-level `mise:` block because it does not depend on the provider.
 
 ### Turning a control on or off
 
@@ -97,6 +97,7 @@ requiredGroups:
 | `CTRL-411` | [`pipelineMustNotExecuteUnverifiedScripts`](#pipelinemustnotexecuteunverifiedscripts) | on | 411 |
 | `CTRL-412` | [`pipelineMustNotUseDockerInDocker`](#pipelinemustnotusedockerindocker) | on | 412, 413 |
 | `CTRL-402` | [`externalRefsMustNotCollide`](#externalrefsmustnotcollide) | on | 402 |
+| `CTRL-1001` | [`mise-en-place`](#mise-en-place) (top-level `mise:` block) | on | 1001 to 1019 |
 
 **GitLab**
 
@@ -562,6 +563,146 @@ github:
 </div>
 
 Flags an include (GitLab) or an action reference (GitHub) whose ref exists both as a tag and as a branch upstream, so what runs is ambiguous. Raises [ISSUE-402](/docs/use-plumber/issues/ISSUE-402) (medium). Without a token the control abstains. No field beyond `enabled`.
+
+### mise-en-place
+
+<div class="not-content mt-1 mb-5 flex flex-wrap items-center gap-1.5">
+  <Badge text="CTRL-1001" variant="info" />
+  <Badge text="On by default" variant="tip" />
+</div>
+
+Checks the [mise](https://mise.jdx.dev) files of the repository, the configs, lockfiles, `.tool-versions` and task files that decide what CI installs with `mise install`. Plumber reads the files and never runs mise. The control is configured by a **top-level `mise:` block**, next to `gitlab:` and `github:` rather than under `controls`, because it does not depend on the provider: one block applies to both. It holds four checks, each with its own sub-block, and every code carries the check's `subject` in the JSON catalog.
+
+| Check | Baseline | Issues |
+|---|---|---|
+| `lockfile` | on | [1001](/docs/use-plumber/issues/ISSUE-1001) to [1009](/docs/use-plumber/issues/ISSUE-1009), [1018](/docs/use-plumber/issues/ISSUE-1018), [1019](/docs/use-plumber/issues/ISSUE-1019) |
+| presence (`required`) | off | [1010](/docs/use-plumber/issues/ISSUE-1010) |
+| `versions` | on | [1011](/docs/use-plumber/issues/ISSUE-1011), [1012](/docs/use-plumber/issues/ISSUE-1012) |
+| `sources` | off | [1013](/docs/use-plumber/issues/ISSUE-1013) to [1016](/docs/use-plumber/issues/ISSUE-1016) |
+| `tasks` | off | [1017](/docs/use-plumber/issues/ISSUE-1017) |
+
+Every committed mise config is checked, in any directory. The walk skips `.git`, `node_modules`, `vendor` and hidden directories other than `.config` and `.mise`. Each config pairs with the lockfile next to it (`mise.toml` with `mise.lock`, `mise.<env>.toml` with `mise.<env>.lock`, a `conf.d/` fragment with the `mise.lock` of the directory holding `conf.d/`); with `[monorepo] lockfile = true` in the root config, subproject configs pair with the root lockfiles.
+
+| Field | Default | Description |
+|---|---|---|
+| `enabled` | `true` | Turns the control on. With `false` or no `mise` block, no mise file is read and nothing is reported. |
+| `required` | `false` | `true` reports a repository that commits no mise config outside `exemptPaths` (ISSUE-1010). A `.tool-versions` file alone does not count. |
+| `exemptPackages` | `[]` | Tool keys exempted from every mise check. Globs allowed. |
+| `exemptPaths` | `[]` | Repository paths whose mise files are not checked, for example `examples/**` for fixtures. `*` stays within a directory, `**` crosses directories. |
+
+**`lockfile`**
+
+| Field | Default | Description |
+|---|---|---|
+| `enabled` | `true` | Turns the lockfile check on. |
+| `requireChecksums` | `true` | A locked download must carry a `checksum` (ISSUE-1004), and a binary tool must lock a URL or checksum (ISSUE-1018). |
+| `requireProvenance` | unset | Backends whose locked downloads must record a provenance (ISSUE-1006), for example `["aqua:*"]`. |
+| `trustedProvenance` | every kind mise records | Provenance kinds a locked download may record (ISSUE-1005): `slsa`, `github-attestations`, `cosign`, `minisign`. |
+| `requiredPlatforms` | unset | Platforms every tool that locks downloads must lock (ISSUE-1007), for example `[linux-x64, linux-arm64]`. |
+| `minimumLockfileVersion` | unset | Oldest accepted `lockfile_version` (ISSUE-1008). |
+
+**`versions`**
+
+| Field | Default | Description |
+|---|---|---|
+| `enabled` | `true` | Turns the versions check on. It reads no lockfile, so it runs on its own. |
+| `forbiddenVersions` | 12 patterns, see below | Globs a tool request must not match (ISSUE-1011). A bare major such as `node = "24"` is not caught. `ref:*` is left out because a ref pinned to a commit SHA cannot move: add it to forbid every git ref. |
+
+**`sources`** (off: write the block to turn it on)
+
+| Field | Default | Description |
+|---|---|---|
+| `enabled` | `true` once the block is written | Turns the sources check on. |
+| `trustedTools` | unset | Tools that may be installed, by full mise name (`aqua:jqlang/jq`). A shorthand such as `terraform` takes the backend its `mise.lock` entry records (ISSUE-1013). |
+| `trustedRegistries` | unset | Download URLs `mise.lock` may record (ISSUE-1014). Left out, locked URLs are not checked; `[]` trusts none. |
+| `trustedReplacement` | unset | Where `[settings] url_replacements` may send downloads (ISSUE-1015). Absent or `[]` trusts none. |
+| `trustedOptions` | unset | URLs a tool option may set: `api_url`, `url`, `platforms.<p>.url`, pip indexes (ISSUE-1016). Absent or `[]` trusts none. |
+
+Patterns in the sources lists are globs, matched case-insensitively.
+
+**`tasks`** (off: write the block to turn it on)
+
+| Field | Default | Description |
+|---|---|---|
+| `enabled` | `true` once the block is written | Turns the tasks check on. |
+| `required` | unset | Tasks every mise project must declare, as `mise run` sees them there (ISSUE-1017). Each entry matches a task name or alias, globs allowed (`lint:*`). It is a list: the expression form (`lint AND test`) is a configuration error. |
+
+```yaml
+version: "2.0"
+gitlab:
+  controls: ...
+github:
+  controls: ...
+mise:
+  enabled: true
+  required: false
+  lockfile:
+    enabled: true
+    requireChecksums: true
+    # requireProvenance: ["aqua:*"]
+    # trustedProvenance: [slsa, github-attestations, cosign, minisign]
+    # requiredPlatforms: [linux-x64, linux-arm64]
+    # minimumLockfileVersion: 1
+  versions:
+    enabled: true
+    forbiddenVersions: [latest, lts, "lts/*", "lts-*", stable, nightly, beta, "branch:*", "path:*", system, "sub-*", "prefix:*"]
+  # sources:
+  #   enabled: true
+  #   trustedTools: ["core:*", "aqua:*", "github:my-org/*"]
+  #   trustedRegistries: ["https://github.com/*", "https://nodejs.org/*"]
+  #   trustedReplacement: []
+  #   trustedOptions: []
+  # tasks:
+  #   enabled: true
+  #   required: [lint, test]
+  exemptPackages: []
+  exemptPaths: []
+```
+
+Glob patterns are checked when the configuration loads: a bad pattern is a configuration error, not a silent pass.
+
+#### Unreadable files stop the run
+
+A mise file Plumber cannot read stops the run with exit code 2 and no report: a config or lockfile that is not valid TOML, a file over 2 MiB, or a symlink that points outside the repository, at a device, or nowhere. Plumber reads every mise file first, then lists every file that failed in one error:
+
+```text
+cannot read the mise files below; fix them or list their paths in mise.exemptPaths:
+```
+
+A symlink that resolves to a file inside the repository is followed, as mise follows it. A file under `exemptPaths` does not stop the run, unless a checked config pairs with that lockfile. A run with only the versions check reads no lockfile, so a broken `mise.lock` does not stop it, and a TOML task file that cannot be parsed stops the run only when the tasks check is on.
+
+#### Remote runs
+
+Without a local checkout (`plumber analyze` on a remote GitHub repository, or a GitLab run whose working tree is not at the analyzed ref), Plumber reads the mise files of the analyzed commit through the provider's API. The run's provider decides which API is used; the `mise` block has no provider key.
+
+| | GitHub | GitLab |
+|---|---|---|
+| Tree | one REST `git/trees/<commit>?recursive=1` request | the recursive tree, 100 entries a page |
+| Files | GraphQL, 50 files a query | GraphQL `blobs`, 50 files a query, sizes asked first so a file over 2 MiB is never downloaded |
+| Fallback | one request per file whose GraphQL text is truncated or not byte-exact | the raw file over REST when the instance does not answer the `blobs` query (GitLab older than 13.11) |
+| Ref | the commit the workflows were read at | the analyzed commit, or the branch by name when its head could not be fetched |
+
+A file only a task include or a symlink reaches is read in a later batch, up to 4 more. Reading the files of a small repository takes about one to two seconds. Since the control is on in the baseline, every remote run now lists the repository tree.
+
+The analyzed repository is treated as untrusted: a symlink target over 4,096 bytes is refused, and nothing under a skipped directory is fetched. An empty repository has no mise file and does not stop the run.
+
+#### When the control is not evaluated
+
+The control never passes on files it did not read. It is reported as not evaluated when:
+
+- the repository is too large to read remotely: a GitHub tree over 100,000 entries or 7 MB, or more than 5,000 files to fetch. The run is marked degraded and every other control still reports. A local checkout is always read in full.
+- a GitLab run stops early (no CI file, or a CI file it could not read).
+- in platform mode, a policy turns mise on over a run that did not read the mise files.
+
+An enabled `mise` block with no check turned on and `required: false` reports the control as needing configuration.
+
+#### Known limits
+
+- mise settings set from the CI file (`MISE_LOCKFILE=0`, `MISE_URL_REPLACEMENTS`) and versions set from the pipeline (`MISE_NODE_VERSION`, `mise use node@latest`) are not read.
+- The tasks check does not verify that the workflow actually runs the required tasks.
+- Only binary backends (aqua, github, gitlab, ubi, http) lock a download URL, so ISSUE-1014 does not see the source of a go, npm, cargo or pip tool. Mirror settings and `[env]` index variables are not read.
+- Idiomatic version files (`.nvmrc`, `.node-version`, `.python-version`) are not read.
+- The legacy `--output` JSON does not carry mise findings.
 
 ## GitLab controls
 
