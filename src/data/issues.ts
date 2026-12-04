@@ -512,6 +512,20 @@ export const controlCatalog: Record<
         "A persisted credential on its own dies with the job, so it is hygiene rather than an exposure. It becomes a real leak the moment the workspace root is uploaded as an artifact: artifacts are downloadable, anonymously on public repositories, and the token comes with them. This is the ArtiPACKED pattern. Either fix closes it - `persist-credentials: false`, or a scoped upload path such as `dist/` instead of `.`.",
     },
   },
+  "mise-en-place": {
+    gitlab: {
+      controlDescription:
+        "Verifies the mise files of the repository: that every config has a committed, up to date lockfile whose downloads carry checksums and trusted provenance, that no tool requests a forbidden version such as latest, that tools come from authorized sources, that every mise project declares the required tasks, and, when required, that the repository uses mise at all.",
+      controlWhyItMatters:
+        "When CI installs its tools with mise, `mise.toml` and `mise.lock` decide what runs in the pipeline. A missing lockfile, a moving version or an untrusted source lets a different build reach CI than the one that was reviewed.",
+    },
+    github: {
+      controlDescription:
+        "Verifies the mise files of the repository: that every config has a committed, up to date lockfile whose downloads carry checksums and trusted provenance, that no tool requests a forbidden version such as latest, that tools come from authorized sources, that every mise project declares the required tasks, and, when required, that the repository uses mise at all.",
+      controlWhyItMatters:
+        "When CI installs its tools with mise, `mise.toml` and `mise.lock` decide what runs in the pipeline. A missing lockfile, a moving version or an untrusted source lets a different build reach CI than the one that was reviewed.",
+    },
+  },
 };
 
 /** Look up catalog entry for a control + provider combination. */
@@ -537,6 +551,24 @@ export function issueDisplayTitle(doc: IssueDoc, provider: Provider): string | n
     return doc.gitlab.title;
   }
   return content.title;
+}
+
+// ---------------------------------------------------------------------------
+// mise-en-place: one control for both providers, read from the mise files
+// rather than the CI file, so each code carries the same content on both tabs.
+// ---------------------------------------------------------------------------
+
+type MiseIssueContent = Omit<IssueProviderContent, "category" | "controlName" | "controlConfigKey" | "productScope">;
+
+function miseIssue(code: string, content: MiseIssueContent): IssueDoc {
+  const block: IssueProviderContent = {
+    ...content,
+    category: "Package Managers and Lockfiles",
+    controlName: "mise-en-place",
+    controlConfigKey: "mise-en-place",
+    productScope: "cli",
+  };
+  return { code, gitlab: block, github: { ...block } };
 }
 
 export const issues: Record<string, IssueDoc> = {
@@ -4928,4 +4960,452 @@ build:
       relatedCodes: ["ISSUE-414"],
     },
   },
+  // ---------------------------------------------------------------------------
+  // mise-en-place (CTRL-1001): ISSUE-1001 to ISSUE-1019. The control does not
+  // depend on the provider, so each code shows the same content on both tabs.
+  // ---------------------------------------------------------------------------
+
+  "ISSUE-1001": miseIssue("ISSUE-1001", {
+    title: "mise: tools are declared and the lockfile is not committed",
+    severity: "high",
+    description:
+      "A mise config file declares tools in `[tools]`, but the lockfile mise writes them to (`mise.lock`, or `mise.<env>.lock` for `mise.<env>.toml`) is not committed.",
+    impact:
+      "Without a lockfile, every `mise install` resolves versions and download URLs at install time, so CI can install a different build than the one that was reviewed, and nothing checks the downloaded bytes against a recorded checksum.",
+    remediation:
+      "Turn lockfiles on with `[settings] lockfile = true` in the config, run `mise lock`, and commit the lockfile. Install in CI with `mise install --locked` (or `jdx/mise-action`, which adds it when a lockfile exists).",
+    badExample: `# mise.toml: ❌ no mise.lock committed next to it
+[tools]
+terraform = "1.9.8"`,
+    badExampleCaption: "The version is pinned, but its download URL and checksum are resolved on every install.",
+    goodExample: `# mise.toml: ✅ lockfile on, mise.lock committed
+[settings]
+lockfile = true
+
+[tools]
+terraform = "1.9.8"
+
+# then: mise lock && git add mise.lock
+# in CI: mise install --locked`,
+    goodExampleCaption: "`mise.lock` records the URL and checksum of each platform, and `--locked` installs only what it records.",
+    tips: [
+      "Each config pairs with the lockfile next to it: `mise.toml` with `mise.lock`, `mise.<env>.toml` with `mise.<env>.lock`, a `conf.d/` fragment with the `mise.lock` of the directory holding `conf.d/`. With `[monorepo] lockfile = true` in the root config, subproject configs pair with the root lockfiles.",
+      "Every committed mise config is checked, in any directory. `.git`, `node_modules`, `vendor` and hidden directories other than `.config` and `.mise` are skipped.",
+      "List a fixture directory in `exemptPaths` (for example `examples/**`) when its configs are not meant to be locked.",
+    ],
+    relatedCodes: ["ISSUE-1002", "ISSUE-1003", "ISSUE-1018"],
+  }),
+
+  "ISSUE-1002": miseIssue("ISSUE-1002", {
+    title: "mise: lockfiles are turned off",
+    severity: "high",
+    description:
+      "A mise config sets `[settings] lockfile = false`. mise then never reads or writes a lockfile for the project.",
+    impact:
+      "Tool versions and downloads are resolved at install time on every machine and in CI, with no recorded checksum to check them against.",
+    remediation:
+      "Remove `lockfile = false` (or set it to `true`), run `mise lock`, and commit the lockfile.",
+    badExample: `# mise.toml: ❌ lockfiles turned off
+[settings]
+lockfile = false
+
+[tools]
+node = "24.11.1"`,
+    badExampleCaption: "mise ignores any lockfile for this config and every config below it.",
+    goodExample: `# mise.toml: ✅ lockfiles on
+[settings]
+lockfile = true
+
+[tools]
+node = "24.11.1"`,
+    goodExampleCaption: "Run `mise lock` and commit `mise.lock`.",
+    tips: [
+      "`lockfile = false` applies to every config below it that does not set `lockfile` itself, as mise applies it. The finding is raised once, on the config that sets it.",
+      "A subproject that inherits the setting is reported on its own only when the config that sets it is under `exemptPaths`.",
+    ],
+    relatedCodes: ["ISSUE-1001", "ISSUE-1003"],
+  }),
+
+  "ISSUE-1003": miseIssue("ISSUE-1003", {
+    title: "mise: a tool is not locked",
+    severity: "high",
+    description:
+      "A tool request in a mise config has no entry in the lockfile whose `specifiers` contain that request: the lockfile is stale or incomplete. The same finding is raised when Plumber cannot read the request statically (a `{{ ... }}` template, an unquoted version) or when the lockfile uses format 0, which records no `specifiers`.",
+    impact:
+      "mise resolves the tool at install time, outside the lockfile. When Plumber cannot prove a tool is locked, it does not pass it.",
+    remediation:
+      "Run `mise lock` and commit the updated lockfile. For a format 0 lockfile, run `mise lock --upgrade` to move it to the current format. Replace a templated version with a literal one, or list the tool in `exemptPackages` if the exception is intentional.",
+    badExample: `# mise.toml: ❌ jq was added after the last mise lock
+[tools]
+terraform = "1.9.8"
+"aqua:jqlang/jq" = "1.7.1"   # no entry in mise.lock`,
+    badExampleCaption: "The lockfile is stale: `jq` is installed without a recorded URL or checksum.",
+    goodExample: `# ✅ run mise lock after changing [tools], commit both files
+mise lock
+git add mise.toml mise.lock`,
+    goodExampleCaption: "Every request now has a lock entry whose `specifiers` contain it.",
+    tips: [
+      "A request Plumber cannot read statically is also reported by the versions check as ISSUE-1012.",
+      "When the lockfile check runs, a missing lock entry is reported here (or as ISSUE-1001), and the sources check does not report it again as ISSUE-1013.",
+    ],
+    relatedCodes: ["ISSUE-1001", "ISSUE-1008", "ISSUE-1012", "ISSUE-1013"],
+  }),
+
+  "ISSUE-1004": miseIssue("ISSUE-1004", {
+    title: "mise: a tool is locked without a checksum",
+    severity: "high",
+    description:
+      "A platform entry of `mise.lock` records a download URL but no `checksum`.",
+    impact:
+      "mise cannot verify that the bytes it downloads are the ones that were locked, so a release asset replaced upstream (a re-published GitHub release, a compromised mirror) is installed without notice.",
+    remediation:
+      "Run `mise lock` so mise records the checksum, and prefer a backend that publishes checksums (aqua, core tools). If the source publishes none, list the tool in `exemptPackages` once you have reviewed it.",
+    badExample: `# mise.lock: ❌ url but no checksum
+[[tools."github:my-org/cli"]]
+version = "2.0.0"
+backend = "github:my-org/cli"
+
+[tools."github:my-org/cli".platforms.linux-x64]
+url = "https://github.com/my-org/cli/releases/download/v2.0.0/cli-linux-x64.tar.gz"`,
+    badExampleCaption: "Any file served at that URL is installed.",
+    goodExample: `# mise.lock: ✅ url and checksum
+[tools."github:my-org/cli".platforms.linux-x64]
+url = "https://github.com/my-org/cli/releases/download/v2.0.0/cli-linux-x64.tar.gz"
+checksum = "sha256:4f2d…"`,
+    goodExampleCaption: "mise rejects a download whose checksum differs.",
+    tips: [
+      "The check runs while `requireChecksums` is on, which is the default.",
+      "A lock entry with no URL and no checksum at all is ISSUE-1018.",
+    ],
+    relatedCodes: ["ISSUE-1018", "ISSUE-1005", "ISSUE-1006"],
+  }),
+
+  "ISSUE-1005": miseIssue("ISSUE-1005", {
+    title: "mise: a tool is locked with an untrusted provenance",
+    severity: "medium",
+    description:
+      "A platform entry of `mise.lock` records a provenance of a kind that is not in `trustedProvenance`.",
+    impact:
+      "mise verifies a download against the provenance its lockfile records, so a kind you do not trust is the only proof of who built the tool.",
+    remediation:
+      "Lock the tool from a source that publishes a trusted provenance (`mise lock` records it), add the kind to `trustedProvenance` once you have reviewed it, or list the tool in `exemptPackages`.",
+    tips: [
+      "`trustedProvenance` defaults to every kind mise records: `slsa`, `github-attestations`, `cosign` and `minisign`. Narrow it to fail on the kinds you do not accept.",
+    ],
+    relatedCodes: ["ISSUE-1006", "ISSUE-1004"],
+  }),
+
+  "ISSUE-1006": miseIssue("ISSUE-1006", {
+    title: "mise: a tool is locked without a provenance",
+    severity: "medium",
+    description:
+      "A download locked in `mise.lock` comes from a backend listed in `requireProvenance`, but its platform entry records no `provenance` (SLSA, cosign, minisign or GitHub attestations).",
+    impact:
+      "The checksum only proves the bytes did not change after locking; provenance proves who built them.",
+    remediation:
+      "Run `mise lock` with a mise version that records provenance, use a source that publishes it, or remove the backend from `requireProvenance`.",
+    tips: [
+      "`requireProvenance` is empty by default, so the check only runs for the backends you list (globs allowed, for example `aqua:*`).",
+    ],
+    relatedCodes: ["ISSUE-1005", "ISSUE-1004"],
+  }),
+
+  "ISSUE-1007": miseIssue("ISSUE-1007", {
+    title: "mise: a required platform is not locked",
+    severity: "low",
+    description:
+      "A tool that locks per-platform downloads has no entry for a platform listed in `requiredPlatforms`.",
+    impact:
+      "CI or developers on that platform resolve the download at install time, outside the lockfile.",
+    remediation:
+      "Run `mise lock --platform <platform>` for the missing platforms (or set `lockfile_platforms`) and commit the lockfile.",
+    goodExample: `# ✅ lock every platform your runners and developers use
+mise lock --platform linux-x64,linux-arm64,macos-arm64`,
+    goodExampleCaption: "Each platform gets its own URL and checksum in `mise.lock`.",
+    tips: [
+      "`requiredPlatforms` is empty by default, so the check only runs once you list platforms.",
+    ],
+    relatedCodes: ["ISSUE-1018"],
+  }),
+
+  "ISSUE-1008": miseIssue("ISSUE-1008", {
+    title: "mise: the lockfile format is older than the minimum",
+    severity: "low",
+    description:
+      "The lockfile's `lockfile_version` is older than `minimumLockfileVersion`.",
+    impact:
+      "Older formats record less: format 0 has no `specifiers`, so it cannot prove which request a locked version belongs to.",
+    remediation:
+      "Run `mise lock --upgrade` to move the lockfile to the current format, and commit it.",
+    tips: [
+      "`minimumLockfileVersion` is unset by default. A format 0 lockfile is still reported by ISSUE-1003, since it cannot prove any tool is locked.",
+    ],
+    relatedCodes: ["ISSUE-1003"],
+  }),
+
+  "ISSUE-1009": miseIssue("ISSUE-1009", {
+    title: "mise: a tool is declared in asdf's .tool-versions",
+    severity: "medium",
+    description:
+      "A tool is declared in a `.tool-versions` file and in no mise config of the same directory.",
+    impact:
+      "mise reads `.tool-versions` but never locks it, so the tool's version and download are resolved at install time.",
+    remediation:
+      "Move the tool to the `[tools]` table of `mise.toml`, run `mise lock`, and commit the lockfile.",
+    badExample: `# .tool-versions: ❌ read by mise, never locked
+nodejs 24.11.1
+terraform 1.9.8`,
+    badExampleCaption: "Neither tool can be locked.",
+    goodExample: `# mise.toml: ✅ the same tools, lockable
+[tools]
+node = "24.11.1"
+terraform = "1.9.8"`,
+    goodExampleCaption: "Run `mise lock`, commit `mise.lock`, and delete `.tool-versions`.",
+    tips: [
+      "An asdf plugin name that mise reads as one of its tools (`nodejs` for `node`, `golang` for `go`) counts as that tool, so a tool declared in both files is not reported.",
+      "`.tool-versions` is read for this code only, so only when the lockfile check runs.",
+      "Idiomatic version files (`.nvmrc`, `.node-version`, `.python-version` and the like) are not read.",
+    ],
+    relatedCodes: ["ISSUE-1001"],
+  }),
+
+  "ISSUE-1010": miseIssue("ISSUE-1010", {
+    title: "mise: the repository has no mise config",
+    severity: "medium",
+    description:
+      "`mise.required` is set, and the repository commits no mise config outside `exemptPaths`. A `.tool-versions` file alone does not count.",
+    impact:
+      "The tools CI installs are not declared, locked or checked with mise.",
+    remediation:
+      "Declare the tools CI uses in a `mise.toml`, run `mise lock`, and commit both files. Remove `required` if this repository does not use mise.",
+    goodExample: `# mise.toml: ✅ the tools CI runs, declared and locked
+[settings]
+lockfile = true
+
+[tools]
+terraform = "1.9.8"
+"aqua:aquasecurity/trivy" = "0.58.1"`,
+    goodExampleCaption: "Commit it with the `mise.lock` that `mise lock` writes.",
+    tips: [
+      "`required` is `false` by default: this code is raised only for organizations that make mise mandatory.",
+    ],
+    relatedCodes: ["ISSUE-1001"],
+  }),
+
+  "ISSUE-1011": miseIssue("ISSUE-1011", {
+    title: "mise: a tool uses a forbidden version",
+    severity: "high",
+    description:
+      "A tool request in a mise config matches a pattern of `forbiddenVersions` (`latest`, `lts`, `stable`, `nightly`, `prefix:`, `system`, ...).",
+    impact:
+      "The lockfile may still pin a version, but the next `mise lock --bump`, `mise upgrade` or regenerated lockfile moves it with no change in the config, so the version is never reviewed where people review it.",
+    remediation:
+      "Write an exact version in the config (`terraform = \"1.9.8\"`), run `mise lock`, and commit both files, or list the tool in `exemptPackages` if the exception is intentional.",
+    badExample: `# mise.toml: ❌ moving versions
+[tools]
+terraform = "latest"
+node = "lts"`,
+    badExampleCaption: "A lockfile refresh changes what CI installs without a reviewed change to `mise.toml`.",
+    goodExample: `# mise.toml: ✅ exact versions
+[tools]
+terraform = "1.9.8"
+node = "24.11.1"`,
+    goodExampleCaption: "A version change is a diff in `mise.toml` that someone reviews.",
+    tips: [
+      "The default list does not catch a bare major such as `node = \"24\"`, which mise resolves to the newest `24.x` when it locks.",
+      "`ref:*` is left out on purpose: a ref pinned to a commit SHA cannot move. Add `ref:*` to forbid every git ref, branches and tags included.",
+      "The versions check reads no lockfile, so it runs even when the lockfile check is off.",
+    ],
+    relatedCodes: ["ISSUE-1012"],
+  }),
+
+  "ISSUE-1012": miseIssue("ISSUE-1012", {
+    title: "mise: a tool version cannot be read statically",
+    severity: "high",
+    description:
+      "A tool request in a mise config is a template (`{{ env.NODE_VERSION }}`), is empty, or is not a quoted string (`node = 24`, which mise rejects).",
+    impact:
+      "Plumber reads files and never runs mise, so it cannot tell which version is requested or check it against `forbiddenVersions`: it reports the request instead of passing it.",
+    remediation:
+      "Write the version as a quoted literal (`node = \"24.11.1\"`), run `mise lock`, and commit both files. List the tool in `exemptPackages` if the version has to come from the environment.",
+    badExample: `# mise.toml: ❌ versions Plumber cannot read
+[tools]
+node = "{{ env.NODE_VERSION }}"
+go = 1.23`,
+    badExampleCaption: "The template depends on the environment; the unquoted number is rejected by mise.",
+    goodExample: `# mise.toml: ✅ quoted literals
+[tools]
+node = "24.11.1"
+go = "1.23.4"`,
+    goodExampleCaption: "Both requests can be checked and locked.",
+    tips: [
+      "When the lockfile check runs, the same request is also reported as not locked (ISSUE-1003).",
+    ],
+    relatedCodes: ["ISSUE-1011", "ISSUE-1003"],
+  }),
+
+  "ISSUE-1013": miseIssue("ISSUE-1013", {
+    title: "mise: a tool is not trusted",
+    severity: "high",
+    description:
+      "A tool in a mise config matches no pattern of `trustedTools`. The pattern is matched against the tool's full mise name: its key when it names a backend (`aqua:jqlang/jq`, `github:org/repo`), or the backend its `mise.lock` entry records for a shorthand (`terraform`).",
+    impact:
+      "The backend decides where mise downloads the tool from and how it verifies it. A shorthand with no lock entry can't be traced to a backend, so it is reported too.",
+    remediation:
+      "Install the tool from a trusted backend (for example `aqua:` or a core tool), add it to `trustedTools` once you have reviewed it, or list it in `exemptPackages`.",
+    badExample: `# mise.toml: ❌ a tool from an unreviewed GitHub account
+[tools]
+"github:someone/tool" = "1.2.3"`,
+    badExampleCaption: "With `trustedTools: [\"core:*\", \"aqua:*\", \"github:my-org/*\"]`, this tool matches no pattern.",
+    goodExample: `# mise.toml: ✅ the same tool from the aqua registry
+[tools]
+"aqua:someone/tool" = "1.2.3"`,
+    goodExampleCaption: "aqua verifies checksums and, where published, provenance.",
+    tips: [
+      "The sources check is off by default: it runs once the `sources` block is written.",
+      "A missing lock entry is reported once: by the lockfile check (ISSUE-1001 or ISSUE-1003) when it runs, by this code otherwise.",
+      "An untrusted tool gets this code alone: its locked URLs (ISSUE-1014) and options (ISSUE-1016) are not judged.",
+      "A committed `*.local.toml` is judged like any other config. `.tool-versions` is not judged here: ISSUE-1009 covers it.",
+    ],
+    relatedCodes: ["ISSUE-1014", "ISSUE-1015", "ISSUE-1016", "ISSUE-1003"],
+  }),
+
+  "ISSUE-1014": miseIssue("ISSUE-1014", {
+    title: "mise: a locked download URL is not a trusted registry",
+    severity: "high",
+    description:
+      "A platform entry of `mise.lock` records a download `url` that matches no pattern of `trustedRegistries`. Checked only when `trustedRegistries` is set.",
+    impact:
+      "That is the URL `mise install --locked` downloads, so a change to `mise.lock` alone can point a trusted tool at any host.",
+    remediation:
+      "Run `mise lock` from a trusted source so the lockfile records its URL, or add the registry to `trustedRegistries` once you operate or trust it.",
+    badExample: `# mise.lock: ❌ a trusted tool downloaded from another host
+[tools.terraform.platforms.linux-x64]
+url = "https://downloads.example.net/terraform_1.9.8_linux_amd64.zip"
+checksum = "sha256:…"`,
+    badExampleCaption: "With `trustedRegistries: [\"https://releases.hashicorp.com/*\"]`, this URL is reported.",
+    tips: [
+      "Leave `trustedRegistries` out and locked URLs are not checked; `[]` trusts none.",
+      "Only binary backends (aqua, github, gitlab, ubi, http) lock a URL: a go, npm, cargo or pip tool records none, so this code does not see its source.",
+      "Mirror settings such as `go.download_mirror` or `node.mirror_url` are not read.",
+    ],
+    relatedCodes: ["ISSUE-1013", "ISSUE-1015"],
+  }),
+
+  "ISSUE-1015": miseIssue("ISSUE-1015", {
+    title: "mise: a URL replacement is not trusted",
+    severity: "high",
+    description:
+      "A mise config sets `[settings] url_replacements`, and a replacement URL matches no pattern of `trustedReplacement`.",
+    impact:
+      "mise sends the download to the replacement first, while `mise.lock` keeps the original URL, so the lockfile alone does not show where tools come from.",
+    remediation:
+      "Remove the replacement, or add its URL to `trustedReplacement` once you operate or trust the host.",
+    badExample: `# mise.toml: ❌ downloads silently redirected
+[settings.url_replacements]
+"https://releases.hashicorp.com/" = "https://mirror.example.com/"`,
+    badExampleCaption: "`mise.lock` still shows `releases.hashicorp.com`.",
+    tips: [
+      "Absent or `[]`, `trustedReplacement` trusts no replacement.",
+      "A replacement set from the pipeline (`MISE_URL_REPLACEMENTS`) is not read yet.",
+    ],
+    relatedCodes: ["ISSUE-1014", "ISSUE-1013"],
+  }),
+
+  "ISSUE-1016": miseIssue("ISSUE-1016", {
+    title: "mise: a tool option sets an untrusted URL",
+    severity: "medium",
+    description:
+      "A trusted tool sets an option that changes where it is downloaded from, to a URL that matches no pattern of `trustedOptions`: `api_url` (a GitHub or GitLab server), `url` or `platforms.<platform>.url` (the asset itself), or a pip index (`registry_url`, `indexes`, `pipx_args`, `uvx_args`, `install_env`).",
+    impact:
+      "The tool is trusted by name but fetched from another host. `api_url` also turns off the github backend's attestation checks.",
+    remediation:
+      "Remove the option so the backend fetches from its own source, add the URL to `trustedOptions` if you operate it (a GitHub Enterprise server, an internal mirror), or list the tool in `exemptPackages` once reviewed.",
+    badExample: `# mise.toml: ❌ a trusted tool pointed at another server
+[tools]
+"github:my-org/cli" = { version = "2.0.0", api_url = "https://ghe.example.com/api/v3" }`,
+    badExampleCaption: "Reported unless `https://ghe.example.com/*` is in `trustedOptions`.",
+    tips: [
+      "For `pipx_args` and `uvx_args`, every URL in the arguments is judged on its own, whatever flag carries it (`--index-url`, `-i`, `--pip-args`, ...). An argument with no URL is not reported.",
+      "The `install_env` variables checked are pip's, uv's (`UV_INDEX`, `UV_DEFAULT_INDEX`, `UV_EXTRA_INDEX_URL`, `UV_INDEX_URL`), Go's proxy and checksum database ones, and npm's registry, scoped ones included.",
+      "`asset_pattern` is not reported: it picks an asset of the same release.",
+    ],
+    relatedCodes: ["ISSUE-1013", "ISSUE-1014"],
+  }),
+
+  "ISSUE-1017": miseIssue("ISSUE-1017", {
+    title: "mise: a project misses required tasks",
+    severity: "medium",
+    description:
+      "A mise project (a directory holding a mise config) does not declare the tasks `mise.tasks.required` asks for. Tasks count from `[tasks]` tables, TOML task files, executable files of the task directories, and parent directories, as `mise run` sees them.",
+    impact:
+      "When CI runs `mise run <task>`, the tasks the organization expects (lint, test, a security scan) are the steps that actually run, so a project without them skips those steps.",
+    remediation:
+      "Declare the missing tasks in the project's `mise.toml` (`[tasks.lint]`) or as executable files in `mise-tasks/`, or list the project's path in `exemptPaths` if it is not meant to run them.",
+    badExample: `# svc/api/mise.toml: ❌ required: [lint, test, scan]
+[tasks.lint]
+run = "golangci-lint run"`,
+    badExampleCaption: "Reported as: `svc/api/mise.toml` does not declare the required tasks: missing `test` and `scan`.",
+    goodExample: `# svc/api/mise.toml: ✅
+[tasks.lint]
+run = "golangci-lint run"
+
+[tasks.test]
+run = "go test ./..."
+
+[tasks.scan]
+run = "trivy fs ."`,
+    goodExampleCaption: "An executable `mise-tasks/test` file would count as well.",
+    tips: [
+      "Each entry of `required` matches a task name or alias, globs allowed (`lint:*`). One finding per project, listing every task it misses.",
+      "Task directories are `mise-tasks/`, `.mise-tasks/`, `.mise/tasks/`, `.config/mise/tasks/`, `mise/tasks/` and the paths in `task_config.includes`. A file there counts only when it is executable. File names follow mise: `mise-tasks/db/migrate.sh` is `db:migrate`.",
+      "What `mise run` sees without `MISE_ENV` counts: tasks of a `mise.<env>.toml` are left out, and `task.disable_paths` and `task.skip` drop the tasks they name.",
+      "Tasks from a remote (`git::`, `oci::`, `zip::`), templated or out-of-repository include, or an include over 20,000 files, are not read: they never satisfy the requirement, and the finding names those includes.",
+      "The tasks check is off by default. It does not check that the workflow actually runs the tasks.",
+    ],
+    relatedCodes: ["ISSUE-1010"],
+  }),
+
+  "ISSUE-1018": miseIssue("ISSUE-1018", {
+    title: "mise: a tool is locked without a download URL or checksum",
+    severity: "high",
+    description:
+      "A lock entry in `mise.lock` records nothing mise can verify a download against: a tool from a backend that downloads a per-platform binary (aqua, github, gitlab, ubi, http) is locked with no platform table, or a platform table has neither `url` nor `checksum`.",
+    impact:
+      "mise resolves and downloads the binary at install time with no checksum to check it against.",
+    remediation:
+      "Run `mise lock --platform <platforms>` so mise records the URL and checksum of each platform, and commit the lockfile. List the tool in `exemptPackages` if its source publishes no downloadable asset you can lock.",
+    badExample: `# mise.lock: ❌ a binary tool with no platform table
+[[tools."aqua:jqlang/jq"]]
+version = "1.7.1"
+backend = "aqua:jqlang/jq"`,
+    badExampleCaption: "The version is locked, the download is not.",
+    goodExample: `# ✅ lock the platforms you install on
+mise lock --platform linux-x64,macos-arm64`,
+    goodExampleCaption: "Each platform gets a `url` and a `checksum`.",
+    tips: [
+      "The check runs while `requireChecksums` is on, which is the default.",
+    ],
+    relatedCodes: ["ISSUE-1004", "ISSUE-1007"],
+  }),
+
+  "ISSUE-1019": miseIssue("ISSUE-1019", {
+    title: "mise: a local config is committed",
+    severity: "high",
+    description:
+      "A mise local config (`mise.local.toml`, `mise.<env>.local.toml`, `config.local.toml` or a `conf.d/*.local.toml` fragment) is committed to the repository. A local config is meant for one machine and [must not be committed](https://mise.jdx.dev/glossary.html#mise-local-toml).",
+    impact:
+      "mise loads it on every clone, CI included, so its tools, settings and environment apply to everyone, and a reviewer reading `mise.toml` does not see what it adds.",
+    remediation:
+      "Move what CI needs into `mise.toml` and lock it with `mise lock`, delete the local config from the repository (`git rm --cached`), and add `*.local.toml` to `.gitignore`.",
+    goodExample: `# ✅ untrack the local config and ignore it
+git rm --cached mise.local.toml
+echo "*.local.toml" >> .gitignore`,
+    goodExampleCaption: "The file stays on your machine; CI only loads `mise.toml`.",
+    tips: [
+      "Only a local config that git tracks is reported. An untracked one, a developer's own, is not read at all.",
+      "A committed local config is not judged by the lockfile check, but the versions and sources checks judge it like any config, since mise loads it.",
+    ],
+    relatedCodes: ["ISSUE-1001", "ISSUE-1013"],
+  }),
 };

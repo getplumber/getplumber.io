@@ -91,6 +91,7 @@ export const controlIds: Record<string, { id: string; name: string }> = {
   repositoriesMustConfigureDependencyUpdates: { id: "CTRL-903", name: "Repositories must configure dependency updates" },
   repositoriesMustRunSAST: { id: "CTRL-904", name: "Repositories must run SAST" },
   repositoriesMustPublishSecurityPolicy: { id: "CTRL-905", name: "Repositories must publish a security policy" },
+  "mise-en-place": { id: "CTRL-1001", name: "mise-en-place" },
 };
 
 /** The `CTRL-nnn` id of a control, by its configuration key. */
@@ -104,7 +105,7 @@ export function controlIdFor(controlConfigKey: string): string | undefined {
  * anchor exists. Controls on the roadmap have no section yet.
  */
 const configuredKeys = new Set(
-  Array.from(configurationPage.matchAll(/^### ([A-Za-z]+)$/gm), (m) => m[1]),
+  Array.from(configurationPage.matchAll(/^### ([A-Za-z][A-Za-z-]*)$/gm), (m) => m[1]),
 );
 
 export const CONTROLS_CONFIGURATION_PATH = "/docs/cli/controls-configuration";
