@@ -100,7 +100,7 @@ Every control of the Plumber CLI, grouped by what it analyzes, as on the [Issues
 ## Controls
 
 <Aside variant="info" title="Reading the tables">
-  **Default** is the value in the `plumber:default` baseline: what runs with no `.plumber.yaml`, what an overlay inherits, and what `plumber config generate` writes (Plumber v0.5.10). Where the CLI behaves differently when a key is simply omitted from a full configuration, that fallback is given as *unset*. Long baseline lists are shown in the YAML block under each table rather than in the table itself. Every YAML block is nested the way the file is, so it pastes into `.plumber.yaml` as it is. The `CTRL-nnn` on each control is the id the Platform's Policies page shows.
+  **Default** is the value Plumber uses when you write no `.plumber.yaml`, or extend `plumber:default`. *unset* is what applies when a full configuration leaves the key out. Long default lists are in the YAML block under the table, and every YAML block pastes into `.plumber.yaml` as it is.
 </Aside>
 
 ### containerImageMustNotUseForbiddenTags
