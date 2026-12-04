@@ -1,9 +1,9 @@
 ---
 /**
  * Renders the full list of Plumber issues behind one tab per surface, the
- * part of a repository a control reads (see `@/data/issueSurfaces`): GitLab CI,
- * GitLab project, GitHub workflows, GitHub repository, then the tools analyzed
- * independently of the provider (mise), preceded by an "All" tab. Inside a tab
+ * part of a repository a control reads (see `@/data/issueSurfaces`): GitHub
+ * workflows, GitHub repository, the tools analyzed independently of the
+ * provider (mise), GitLab CI, GitLab project, preceded by an "All" tab. Inside a tab
  * the issues stay grouped by category. Every list is rendered server-side; the
  * inactive ones are hidden via class.
  *
@@ -202,7 +202,7 @@ function codeSpans(text: string): { text: string; code: boolean }[] {
 }
 
 // Default panel for SSR (the inline script swaps based on URL/storage).
-const defaultPanel: PanelId = "gitlab-ci";
+const defaultPanel: PanelId = issueSurfaces[0].id;
 
 const tabClass =
   "provider-tab inline-flex shrink-0 items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold leading-tight transition-all border-transparent text-muted-foreground hover:border-border hover:bg-background/70 hover:text-foreground aria-selected:border-border aria-selected:bg-background aria-selected:text-foreground aria-selected:shadow-md aria-selected:ring-2 aria-selected:ring-primary-500/50 aria-selected:ring-offset-2 aria-selected:ring-offset-background";

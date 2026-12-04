@@ -12,7 +12,7 @@ sidebar:
 
 Every issue is raised by a control and has a unique `ISSUE-XXXX` identifier. The control is named by the `CTRL-nnn` id the Platform's Policies page shows; its fields and defaults live on the [Controls configuration](/docs/cli/controls-configuration) page.
 
-Click any issue for its full description, impact, before/after configuration examples, and remediation steps. The tabs below split the issues by what Plumber analyzes: a provider's CI configuration (**GitLab CI**, **GitHub workflows**), the project or repository itself (**GitLab project**, **GitHub repository**), or a tool analyzed whatever the provider and its CI (**Mise**). **All** lists every issue code once.
+Click any issue for its full description, impact, before/after configuration examples, and remediation steps. The tabs below split the issues by what Plumber analyzes: a provider's CI configuration (**GitHub workflows**, **GitLab CI**), the repository or project itself (**GitHub repository**, **GitLab project**), or a tool analyzed whatever the provider and its CI (**Mise**). **All** lists every issue code once.
 
 The severity shown here is the issue's own. In a report, a finding that is part of an [attack path](/docs/cli/how-the-analysis-works#4-attack-paths) shows the path's tier instead, and a finding on no path shows its own severity; every output keeps the issue's own severity next to the contextual one as `baseSeverity`.
 

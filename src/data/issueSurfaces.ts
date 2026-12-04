@@ -28,23 +28,8 @@ export interface IssueSurface {
   description: string;
 }
 
-/** Tab order: per provider, the CI configuration first; then the tools. */
+/** Tab order: GitHub, the tools, GitLab; per provider, the CI configuration first. */
 export const issueSurfaces: IssueSurface[] = [
-  {
-    id: "gitlab-ci",
-    label: "GitLab CI",
-    provider: "gitlab",
-    icon: "social/gitlab",
-    description: "Read from `.gitlab-ci.yml` and the files it includes.",
-  },
-  {
-    id: "gitlab-project",
-    label: "GitLab project",
-    provider: "gitlab",
-    icon: "social/gitlab",
-    description:
-      "Read from the project's settings: branches, tags, merge requests, members, variables.",
-  },
   {
     id: "github-workflows",
     label: "GitHub workflows",
@@ -66,6 +51,21 @@ export const issueSurfaces: IssueSurface[] = [
     icon: "pixel/terminal",
     description:
       "Read from the mise files (`mise.toml`, `mise.lock`, `.tool-versions`), on GitLab and GitHub alike, whatever the CI.",
+  },
+  {
+    id: "gitlab-ci",
+    label: "GitLab CI",
+    provider: "gitlab",
+    icon: "social/gitlab",
+    description: "Read from `.gitlab-ci.yml` and the files it includes.",
+  },
+  {
+    id: "gitlab-project",
+    label: "GitLab project",
+    provider: "gitlab",
+    icon: "social/gitlab",
+    description:
+      "Read from the project's settings: branches, tags, merge requests, members, variables.",
   },
 ];
 
