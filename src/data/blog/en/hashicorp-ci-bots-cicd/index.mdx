@@ -1,0 +1,190 @@
+---
+title: "Two HashiCorp bots, one branch, every CI secret"
+description: "On December 5, two HashiCorp bot accounts pushed secret-stealing workflows to 12 hashicorp repositories, release-signing secrets included. What to pin today, and the one setting that stops this in your own org."
+draft: false
+authors:
+  - plumber
+pubDate: 2026-12-07
+heroImage: ./heroImage.png
+categories:
+  - "News"
+  - "CI/CD"
+  - "Security"
+  - "Supply Chain"
+  - "GitHub Actions"
+  - "GitLab"
+---
+
+On December 5, 2026, between 13:59 and 19:54 UTC, two HashiCorp bot accounts pushed attacker code to 12 repositories of the `hashicorp` GitHub organization, including `vault`, `packer`, `consul` and the AWS, Google and Azure Terraform providers. The workflows read CI secrets and sent them out. Some of those secrets are named after HashiCorp's release and signing services.
+
+Nothing was merged and no default branch changed. No malicious release has been found. But nobody needed a merge: each bot could push a new branch, and a workflow on that branch got the repository's secrets on its first run. The pipeline was the door.
+
+## What happened
+
+![The HashiCorp CI bot attack path: two bot accounts with write access push new branches with their own workflows to 12 repositories, those workflows read repository secrets and send them out, then the same five steps inside your own GitHub organization, from a write token to your users](./attack-path.svg)
+
+**The pushes**
+
+- The two accounts are `hashibot-web`, created in 2020, and `hc-github-team-secure-vault-core`, named "Vault Automation" ([GitHub API](https://api.github.com/users/hc-github-team-secure-vault-core)). Both had write access ([SafeDep](https://safedep.io/blog/hashicorp-ci-bot-secret-theft)).
+- 13:59:42 UTC: the first commit, "docs: add link check workflow", adds a `docs-check` workflow to `hashicorp/vault` on a `probe-6223-vault-31` branch. It ran four seconds later and succeeded ([commit](https://github.com/hashicorp/vault/commit/418be9a1076c1423f49720460975290807b567ed)).
+- 15:19 UTC: a workflow named `t3` on a `probe-6858-t3-g1` branch of `terraform-provider-google` read six secrets, among them `HC_RELEASES_KEY_PROD`, `HASHI_RELEASES_GITHUB_TOKEN` and `SIGNORE_CLIENT_SECRET`, and packed them into a one-day workflow artifact ([commit](https://github.com/hashicorp/terraform-provider-google/commit/7e3f34ce61931e161227c410b7429f308d14e699)).
+- Other pushes used test files, an edited composite action in `go-discover` and the `dev-portal` build config, plus two pull requests from same-repository branches, closed unmerged within 18 minutes ([terraform-provider-azurerm #34090](https://github.com/hashicorp/terraform-provider-azurerm/pull/34090), [go-discover #366](https://github.com/hashicorp/go-discover/pull/366)).
+- 19:54 UTC: the last push, a `ci-exfil-17396` workflow on `packer`, printed AWS test credentials to the job log in encoded form ([commit](https://github.com/hashicorp/packer/commit/073a58889fe86294a2a806181cf77c281d4d2056)).
+- Every commit we checked is unsigned. The injected runs we checked on `vault`, `terraform-provider-google` and `packer` all completed with success ([GitHub API, vault runs](https://api.github.com/repos/hashicorp/vault/actions/runs?created=2026-12-05)).
+
+**What left**
+
+- Per SafeDep, secrets reached the attacker from `vault`, `terraform-provider-azurerm`, `go-discover` and `enos`, and the release and signing secrets were captured through workflow artifacts. "Only HashiCorp's internal logs can show whether anyone used them afterwards."
+- Per [Aikido](https://www.aikido.dev/blog/stolen-hashicorp-release-keys-users-at-risk), credentials also left through `dev-portal`, including a Vercel API token.
+
+**What we know, and what we do not**
+
+- Aikido found no malicious code on any default branch, release branch, release, or production deploy of the developer site. SafeDep: "Nothing was merged."
+- How the two bot credentials were obtained is not public.
+- As of December 7, 13:00 UTC, HashiCorp has published no advisory on its [security forum](https://discuss.hashicorp.com/c/security/52), and neither vendor reports a confirmed rotation of the release secrets.
+
+## The Plumber take
+
+**Your default branch is not where your secrets live.** Nothing reached `main` here, and nothing needed to. Repository and organization secrets on GitHub are readable by any workflow on any branch, so for anyone who can push, a new branch is a direct line to every key the repository holds.
+
+**A bot account is a person with no manager.** Both accounts had write access to repositories that hold release credentials, and nobody reviews what a bot pushes to a fresh branch. That is a permanent, unreviewed publishing key. Give automation a GitHub App with the narrowest scope it needs, and never write access to a repository whose secrets it does not use.
+
+**Release keys should sit behind a gate, not next to the tests.** The `t3` workflow read secrets named for HashiCorp's release and signing services from a branch called `probe-6858-t3-g1`. A key that signs what your users install belongs in an environment that only a protected branch can reach, with a reviewer on it.
+
+**Pipelines are production code.** In our [State of CI/CD Security 2026](/blog/state-of-cicd-security-2026) research, 49% of projects leave their default branch unprotected. This incident shows the next step: even with a protected default branch, a write token plus shared secrets is enough.
+
+If your board asks "could this happen to our release keys?", the answer should take an hour, not a week.
+
+## Are you exposed?
+
+### The 60-second check
+
+<Aside variant="caution" title="Three quick checks">
+
+**1. Floating HashiCorp versions today** (repo files, GitHub or GitLab):
+
+~~~bash
+P='^[^#]*terraform +([^#]* )?init[^#]*-upgrade|terraform_version: *.?latest|(image|name|FROM):? *.?hashicorp/(terraform|vault|consul|packer|nomad)(:latest)?([^:@/a-z0-9._-]|$)'
+grep -rnE "$P" .
+~~~
+
+It finds `terraform init -upgrade`, `terraform_version: latest`, and HashiCorp images with no tag or on `latest`, in workflows, `.gitlab-ci.yml`, compose files and Dockerfiles. Each hit takes whatever HashiCorp publishes next.
+
+**2. Changed since December 5**: `git log --since=2026-12-05 -p -- '*.terraform.lock.hcl'`. A provider version or hash that changed since then should match a release with a tag and a changelog on GitHub before you apply it.
+
+**3. Your own organization**: Plumber does not flag this setup today. Run `gh secret list -R OWNER/REPO` and `gh secret list -o ORG`: every repository secret, and every organization secret shared with that repository, is readable by a workflow pushed to any of its branches. Move release, signing and cloud credentials into an environment limited to protected branches (commands below).
+
+</Aside>
+
+### Detailed check
+
+Two questions, in this order:
+
+- **Exposed as a HashiCorp user**: do your pipelines take new HashiCorp releases automatically? No malicious release has been found, but secrets named for HashiCorp's release services may be in the attacker's hands, and rotation is not confirmed.
+- **Exposed the same way**: could a token with write access to one of your repositories read your release or cloud secrets from a new branch?
+
+The first is about this week. The second is about every week.
+
+#### Your files, GitHub or GitLab
+
+~~~bash
+grep -rnE "$P" .
+find . -name .terraform.lock.hcl -not -path '*/.terraform/*'
+~~~
+
+- The first command lists every floating HashiCorp version (pattern from the box above).
+- The second must list one lock file per Terraform root module, and each must be committed. A root module with no committed lock file resolves providers fresh on every run.
+- Per Aikido, pin exact versions of the affected providers, Vault and Consul, and hold `terraform init -upgrade`, Dependabot and Renovate bumps for them until HashiCorp confirms the rotation. Before you adopt a new release, check that it appears in HashiCorp's normal channels with a matching tag, changelog and announcement, not only that its signature verifies.
+
+#### GitHub Actions
+
+Look at your own repositories the way this attack did. Runs on branches you do not recognise:
+
+~~~bash
+gh run list -R OWNER/REPO --event push --limit 200 --json createdAt,headBranch,workflowName,url \
+  --jq '.[] | select(.headBranch != "main") | [.createdAt, .headBranch, .workflowName, .url] | @tsv'
+~~~
+
+- Replace `main` with your default branch. A workflow name you have never seen, on a branch nobody opened a pull request for, is the pattern used here.
+- Then list where your secrets live: `gh secret list -R OWNER/REPO`, `gh secret list -o ORG`, and `gh api repos/OWNER/REPO/environments`. Repository and organization secrets reach every branch. Environment secrets reach only the branches the environment allows.
+- For each environment that holds release or cloud credentials, set "Deployment branches and tags" to protected branches only, and add a required reviewer. This only works if those branches really are protected: per GitHub, with no branch protection rule in the repository, all branches can deploy.
+
+#### GitLab CI
+
+- Settings > CI/CD > Variables: mark release, signing and cloud variables as Protected, so only pipelines on protected branches and tags get them.
+- Plumber's `ISSUE-201` flags unprotected variables once you turn on `cicdVariablesMustBeProtected` in your `.plumber.yaml` (off by default).
+- Settings > CI/CD > Protected environments: require an approval for the environment your release job uses.
+
+## The fix that would have stopped it
+
+GitHub Actions, before: the release job reads repository secrets, so any branch can read them too.
+
+~~~yaml
+on:
+  push:
+    tags: ['v*']
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/sign-and-publish.sh
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}   # repository secret
+~~~
+
+After:
+
+~~~yaml
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: release          # secret moved here, required reviewer,
+                                  # deployment tags limited to v*
+    steps:
+      - uses: actions/checkout@<full-commit-sha>  # v4
+        with:
+          persist-credentials: false
+      - run: ./scripts/sign-and-publish.sh
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}   # environment secret
+~~~
+
+Then delete the repository-level copy of `SIGNING_KEY`. A workflow pushed to `probe-123` now gets nothing: without `environment: release` the value is empty, and with it the job is refused because the branch is not allowed. A run on a `v*` tag waits for a reviewer. Add a tag ruleset so a write token cannot create `v*` tags either.
+
+GitLab CI, same idea:
+
+~~~yaml
+release:
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v/
+  environment:
+    name: release
+  script:
+    - ./scripts/sign-and-publish.sh   # SIGNING_KEY: protected variable,
+                                      # scoped to the release environment
+~~~
+
+Pair it with a protected `v*` tag and a protected `release` environment that needs an approval.
+
+## Key takeaways
+
+- On December 5, two HashiCorp bot accounts with write access pushed secret-stealing workflows to 12 `hashicorp` repositories. No malicious release has been found.
+- Secrets named for HashiCorp's release and signing services were read by a workflow on a throwaway branch. Rotation is not confirmed yet.
+- Pin exact HashiCorp versions, commit `.terraform.lock.hcl`, and hold automatic upgrades of HashiCorp tools and providers until HashiCorp says the release keys are rotated.
+- Before adopting a new HashiCorp release, check for a matching tag, changelog and announcement, not only a valid signature.
+- In your own org, repository and organization secrets are readable by a workflow on any branch. Move release, signing and cloud credentials into environments limited to protected branches.
+- Treat every bot and automation token with write access as a publishing key: scope it down, rotate it, and know where it lives.
+- Watch for workflow runs on branches nobody opened a pull request for.
+
+## Next steps
+
+- Install the Plumber app to analyze and fix your pipelines: [github.com/apps/plumber-agent](https://github.com/apps/plumber-agent)
+- Scan your pipelines with the open source CLI: [/docs/cli/github](/docs/cli/github)
+- Star [getplumber/plumber](https://github.com/getplumber/plumber)
+- Sources: [Aikido](https://www.aikido.dev/blog/stolen-hashicorp-release-keys-users-at-risk), [SafeDep](https://safedep.io/blog/hashicorp-ci-bot-secret-theft), [hashicorp/vault commit 418be9a](https://github.com/hashicorp/vault/commit/418be9a1076c1423f49720460975290807b567ed), [hashicorp/terraform-provider-google commit 7e3f34c](https://github.com/hashicorp/terraform-provider-google/commit/7e3f34ce61931e161227c410b7429f308d14e699), [hashicorp/packer commit 073a588](https://github.com/hashicorp/packer/commit/073a58889fe86294a2a806181cf77c281d4d2056), [terraform-provider-azurerm PR #34090](https://github.com/hashicorp/terraform-provider-azurerm/pull/34090), [go-discover PR #366](https://github.com/hashicorp/go-discover/pull/366), [HashiCorp security forum](https://discuss.hashicorp.com/c/security/52)
