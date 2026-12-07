@@ -109,6 +109,15 @@ gh run list -R OWNER/REPO --event push --limit 200 --json createdAt,headBranch,w
 - Then list where your secrets live: `gh secret list -R OWNER/REPO`, `gh secret list -o ORG`, and `gh api repos/OWNER/REPO/environments`. Repository and organization secrets reach every branch. Environment secrets reach only the branches the environment allows.
 - For each environment that holds release or cloud credentials, set "Deployment branches and tags" to protected branches only, and add a required reviewer. This only works if those branches really are protected: per GitHub, with no branch protection rule in the repository, all branches can deploy.
 
+HashiCorp's own GitHub Actions, used by tag or branch instead of a full commit SHA:
+
+~~~bash
+grep -rnE '^[[:space:]-]*uses: *.?hashicorp/[^@ ]+@[A-Za-z0-9._/-]{1,39}([^A-Za-z0-9._/-]|$)' .github/
+~~~
+
+- Each hit (for example `hashicorp/setup-terraform@v3`) runs whatever that tag points to on your next run. [Datadog Security Labs](https://securitylabs.datadoghq.com/pulse/#hashicorp-ci-compromise-release-signing-keys) recommends pinning third-party actions, `hashicorp/setup-terraform` included, to a full commit SHA, and notes that a token that can push to other repositories could also move a mutable tag. No moved tag has been reported: on December 7, `hashicorp/setup-terraform` had no commit since December 4 and its `v3` tag still pointed to `b9cd54a` ([GitHub API](https://api.github.com/repos/hashicorp/setup-terraform/git/ref/tags/v3)).
+- Pin to the SHA of the release you already use, and keep the tag as a comment: `uses: hashicorp/setup-terraform@<full-commit-sha> # v3`.
+
 #### GitLab CI
 
 - Settings > CI/CD > Variables: mark release, signing and cloud variables as Protected, so only pipelines on protected branches and tags get them.
@@ -177,6 +186,7 @@ Pair it with a protected `v*` tag and a protected `release` environment that nee
 - On December 5, two HashiCorp bot accounts with write access pushed secret-stealing workflows to 12 `hashicorp` repositories. No malicious release has been found.
 - Secrets named for HashiCorp's release and signing services were read by a workflow on a throwaway branch. Rotation is not confirmed yet.
 - Pin exact HashiCorp versions, commit `.terraform.lock.hcl`, and hold automatic upgrades of HashiCorp tools and providers until HashiCorp says the release keys are rotated.
+- Pin HashiCorp's GitHub Actions, such as `hashicorp/setup-terraform`, to a full commit SHA instead of a tag.
 - Before adopting a new HashiCorp release, check for a matching tag, changelog and announcement, not only a valid signature.
 - In your own org, repository and organization secrets are readable by a workflow on any branch. Move release, signing and cloud credentials into environments limited to protected branches.
 - Treat every bot and automation token with write access as a publishing key: scope it down, rotate it, and know where it lives.
@@ -187,4 +197,4 @@ Pair it with a protected `v*` tag and a protected `release` environment that nee
 - Install the Plumber app to analyze and fix your pipelines: [github.com/apps/plumber-agent](https://github.com/apps/plumber-agent)
 - Scan your pipelines with the open source CLI: [/docs/cli/github](/docs/cli/github)
 - Star [getplumber/plumber](https://github.com/getplumber/plumber)
-- Sources: [Aikido](https://www.aikido.dev/blog/stolen-hashicorp-release-keys-users-at-risk), [SafeDep](https://safedep.io/blog/hashicorp-ci-bot-secret-theft), [hashicorp/vault commit 418be9a](https://github.com/hashicorp/vault/commit/418be9a1076c1423f49720460975290807b567ed), [hashicorp/terraform-provider-google commit 7e3f34c](https://github.com/hashicorp/terraform-provider-google/commit/7e3f34ce61931e161227c410b7429f308d14e699), [hashicorp/packer commit 073a588](https://github.com/hashicorp/packer/commit/073a58889fe86294a2a806181cf77c281d4d2056), [terraform-provider-azurerm PR #34090](https://github.com/hashicorp/terraform-provider-azurerm/pull/34090), [go-discover PR #366](https://github.com/hashicorp/go-discover/pull/366), [HashiCorp security forum](https://discuss.hashicorp.com/c/security/52)
+- Sources: [Aikido](https://www.aikido.dev/blog/stolen-hashicorp-release-keys-users-at-risk), [SafeDep](https://safedep.io/blog/hashicorp-ci-bot-secret-theft), [Datadog Security Labs](https://securitylabs.datadoghq.com/pulse/#hashicorp-ci-compromise-release-signing-keys), [hashicorp/vault commit 418be9a](https://github.com/hashicorp/vault/commit/418be9a1076c1423f49720460975290807b567ed), [hashicorp/terraform-provider-google commit 7e3f34c](https://github.com/hashicorp/terraform-provider-google/commit/7e3f34ce61931e161227c410b7429f308d14e699), [hashicorp/packer commit 073a588](https://github.com/hashicorp/packer/commit/073a58889fe86294a2a806181cf77c281d4d2056), [terraform-provider-azurerm PR #34090](https://github.com/hashicorp/terraform-provider-azurerm/pull/34090), [go-discover PR #366](https://github.com/hashicorp/go-discover/pull/366), [HashiCorp security forum](https://discuss.hashicorp.com/c/security/52)
