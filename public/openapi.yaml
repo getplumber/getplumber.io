@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Plumber Platform API
-  version: 2.13.0
+  version: 2.15.0
   description: |-
     The HTTP API of the Plumber Platform, served by your Plumber instance under `/api/v1`.
 
@@ -4943,7 +4943,7 @@ components:
                 project_details:
                   type: object
                   required: [default_branch, archived, path_with_namespace]
-                  description: 'Core project facts from the same project lookup that resolves ci_config_path. Present whenever that lookup succeeds (archived projects included); when it fails, "project_details" appears in degraded_fields. The eight merge-settings properties (merge_method through remove_source_branch_after_merge) are optional: always present on fresh collections, absent on older stored snapshots until the next refresh.'
+                  description: 'Core project facts from the same project lookup that resolves ci_config_path. Present whenever that lookup succeeds (archived projects included); when it fails, "project_details" appears in degraded_fields. The ten merge-settings properties (merge_method through only_allow_merge_if_all_discussions_are_resolved) are optional: always present on fresh collections, absent on older stored snapshots until the next refresh.'
                   properties:
                     default_branch: { type: string, description: 'The project''s default branch at collection time.' }
                     archived: { type: boolean, description: 'Whether the project is archived. An archived project still gets this section; its merged_yaml is then empty, without a degraded_fields entry.' }
@@ -4956,6 +4956,8 @@ components:
                     resolve_outdated_diff_discussions: { type: boolean, description: 'Optional: always present on fresh collections; absent on older stored snapshots until the next refresh.' }
                     printing_merge_request_link_enabled: { type: boolean, description: 'Optional: always present on fresh collections; absent on older stored snapshots until the next refresh.' }
                     remove_source_branch_after_merge: { type: boolean, description: 'Optional: always present on fresh collections; absent on older stored snapshots until the next refresh.' }
+                    only_allow_merge_if_pipeline_succeeds: { type: boolean, description: 'Optional: always present on fresh collections since 2026-12-03; absent on older stored snapshots until the next refresh.' }
+                    only_allow_merge_if_all_discussions_are_resolved: { type: boolean, description: 'Optional: always present on fresh collections since 2026-12-03; absent on older stored snapshots until the next refresh.' }
                 security_policy_project:
                   type: object
                   required: [known]
@@ -4964,6 +4966,15 @@ components:
                     known: { type: boolean }
                     id: { type: integer, description: 'Numeric project id of the linked security policy project; present only when known and non-zero.' }
                     full_path: { type: string, description: 'Its namespace/path; present only when known and linked.' }
+                members:
+                  type: object
+                  required: [owners, maintainers, developers, total]
+                  description: 'The project''s member counts per role: everyone with effective access (direct, inherited from ancestor groups, invited groups), each user once at their highest role. Access-token bots, memberships awaiting approval and blocked accounts are not counted; a deactivated account is. owners is the Owner role, maintainers the Maintainer role, developers the Developer role; total is every counted member at any role, Reporters and Guests included. Present when the count succeeded, zeros included. Absent, with "members" in degraded_fields, when the listing could not be read or the project has more than 2000 members. Counts only, never a member identity.'
+                  properties:
+                    owners: { type: integer, minimum: 0, description: 'Members with the Owner role.' }
+                    maintainers: { type: integer, minimum: 0, description: 'Members with the Maintainer role.' }
+                    developers: { type: integer, minimum: 0, description: 'Members with the Developer role.' }
+                    total: { type: integer, minimum: 0, description: 'Every counted member at any role, Reporters and Guests included.' }
                 includes:
                   type: array
                   items: { type: object }
@@ -4987,8 +4998,8 @@ components:
                     digest_version: { type: string, nullable: true, description: 'The digest algorithm version paired with config_digest; absent together with it.' }
                 degraded_fields:
                   type: array
-                  items: { type: string, enum: [branch_protection, mr_approvals, variables, merged_yaml, project_details, raw_config, source_catalog, security_policy_project, includes_jobs] }
-                  description: 'Stable identifiers of every field whose fetch failed in this collection. A name here means "could not be fetched, treat as not_evaluable"; a field absent from the payload and from this list is genuinely empty (a control may fail against it). One identifier can cover several fetches (mr_approvals: rules + settings; variables: group + project + instance scopes); each appears at most once. An archived project or an INVALID user CI config does not add "merged_yaml" here: those are facts, not fetch failures. `raw_config`: the file was fetched but exceeded 1 MiB, or ci_config_path names a file outside the project that could not be read or that the platform does not read (anything but the instance''s central file). `source_catalog`: at least one component include''s catalog lookup failed (never when a lookup determined "not a catalog resource"). `security_policy_project`: the linkage read was not authoritative (known=false). `includes_jobs`: at least one include''s job attribution could not be established, or the derivation was capped or failed.'
+                  items: { type: string, enum: [branch_protection, mr_approvals, variables, merged_yaml, project_details, raw_config, source_catalog, security_policy_project, includes_jobs, members] }
+                  description: 'Stable identifiers of every field whose fetch failed in this collection. A name here means "could not be fetched, treat as not_evaluable"; a field absent from the payload and from this list is genuinely empty (a control may fail against it). One identifier can cover several fetches (mr_approvals: rules + settings; variables: group + project + instance scopes); each appears at most once. An archived project or an INVALID user CI config does not add "merged_yaml" here: those are facts, not fetch failures. `raw_config`: the file was fetched but exceeded 1 MiB, or ci_config_path names a file outside the project that could not be read or that the platform does not read (anything but the instance''s central file). `source_catalog`: at least one component include''s catalog lookup failed (never when a lookup determined "not a catalog resource"). `security_policy_project`: the linkage read was not authoritative (known=false). `members`: the member listing could not be read (access refused, a failure) or held more than 2000 members, so no counts are served. `includes_jobs`: at least one include''s job attribution could not be established, or the derivation was capped or failed.'
                 carried_fields:
                   type: object
                   additionalProperties: { type: string, format: date-time }
@@ -7033,6 +7044,9 @@ components:
         updated_at: { type: string, format: date-time }
         mr_iid: { type: integer, nullable: true, description: 'The opened merge request''s project-scoped iid; null unless status is mr_opened or merged.' }
         mr_url: { type: string, description: 'The opened merge request''s web URL; empty string unless status is mr_opened or merged.' }
+        note:
+          type: string
+          description: 'A sentence the fixer recorded about what it did beyond the fix itself, for example that a branch protection was deleted and recreated. Absent when the fixer recorded nothing.'
     FixHistoryList:
       type: object
       description: 'The listFixHistory response envelope: one page of FixHistoryEntry rows plus pagination metadata, same shape as IssueList.'
@@ -7136,14 +7150,15 @@ components:
     OnboardWarningReason:
       type: string
       description: |-
-        Non-blocking warnings computed for an accepted onboarding item; further values may be added, so treat an unknown value as informational. OnboardAccepted.warnings is computed by the onboard request itself and carries `no_shared_runners` and `plumber_yaml_controls_skipped` only; InventoryPendingOnboarding.warnings is recorded later by the onboarding and carries `stage_input_undeclared` and `no_plumber_job`. `in_repo_ci_ignored` and `first_run_not_started` are recorded on the onboarding attempt by the external CI configuration method; no field of this API serves them yet.
+        Non-blocking warnings computed for an accepted onboarding item; further values may be added, so treat an unknown value as informational. OnboardAccepted.warnings is computed by the onboard request itself and carries `no_shared_runners` and `plumber_yaml_controls_skipped` only; InventoryPendingOnboarding.warnings is recorded later by the onboarding and can carry `stage_input_undeclared`, `no_plumber_job` and `ci_enabled_by_deploy`. `in_repo_ci_ignored` and `first_run_not_started` are recorded on the onboarding attempt by the external CI configuration method; no field of this API serves them yet.
 
         - `plumber_yaml_controls_skipped`: the `.plumber.yaml` import left at least one control out because its configuration does not match the schema the platform serves; the policy was still created or matched from the rest of the file, and `dropped_controls` on the same item names each skipped control and its violations.
         - `stage_input_undeclared`: no `stage` input was written into the component include, either because the component version declares no such input or because the project's own CI configuration could not be read (too large, or not valid YAML). The merge request was still opened and says which case it is; the component runs at its own default stage, before the project's own stages.
         - `no_plumber_job`: the provider's merged CI for the file this onboarding wrote carries no job named exactly `plumber`, so the platform's re-check and pipeline signal cannot find it and the project analyses only when its pipeline runs on its own. The merge request was still opened.
         - `in_repo_ci_ignored`: the project has its own CI file; while its CI configuration path points at the central file, GitLab ignores that file.
         - `first_run_not_started`: the setting was written but the first pipeline could not be started; the next push, or a later re-check once a run exists, starts it.
-      enum: [no_shared_runners, plumber_yaml_controls_skipped, stage_input_undeclared, no_plumber_job, in_repo_ci_ignored, first_run_not_started]
+        - `ci_enabled_by_deploy`: the project's own CI/CD was disabled and the deploy enabled it (`enable_ci` was set on the request) before writing the Plumber configuration.
+      enum: [no_shared_runners, plumber_yaml_controls_skipped, stage_input_undeclared, no_plumber_job, in_repo_ci_ignored, first_run_not_started, ci_enabled_by_deploy]
     OnboardRequest:
       type: object
       description: 'Body of onboardProjects: a batch of projects to start onboarding, plus the complete directly-assigned policy set to apply to each of them.'
@@ -7161,6 +7176,9 @@ components:
           type: array
           items: { type: string, format: uuid }
           description: 'The subset of project_ids for which the .plumber.yaml policy offer, if any, is re-derived and applied: on a match the existing policy joins the item''s assigned set, otherwise a new "Custom - {project_path}" policy is created. Entries outside project_ids have no effect; empty or absent means no item uses the offer. At most 100 entries; 400 otherwise, before any item is processed.'
+        enable_ci:
+          type: boolean
+          description: 'When true, a GitLab project whose own CI/CD is disabled is accepted instead of refused with ci_disabled: the onboarding enables CI/CD on the project through the API with the deploying user''s rights, then continues. A refusal by GitLab fails that project''s onboarding with a diagnostic naming the Maintainer role and the group setting. Has no effect for a provider that has no such setting. Absent or false keeps the current behaviour.'
     OnboardAccepted:
       type: object
       description: 'One accepted item of an onboardProjects result: the onboarding attempt started for it.'
