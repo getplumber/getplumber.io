@@ -43,7 +43,7 @@ Nothing was merged and no default branch changed. No malicious release has been 
 - Aikido found no malicious code on any default branch, release branch, release, or production deploy of the developer site. SafeDep: "Nothing was merged."
 - How the two bot credentials were obtained is not public.
 - On December 7 at 18:51 UTC, HashiCorp published security bulletin [HCSEC-2026-64](https://discuss.hashicorp.com/t/hcsec-2026-64-security-update-regarding-hashicorp-ci-systems/78844): "we have not identified evidence that published community or enterprise releases of HashiCorp products have been compromised." HashiCorp says it is still identifying and rotating affected credentials, and is restricting new software releases while it investigates. Rotation is under way, not confirmed complete.
-- Per StepSecurity, as of December 7, 16:23 UTC, no affected project had published a release since the compromise.
+- Per StepSecurity, as of December 7, 16:23 UTC, no affected project had published a release since the compromise. On December 8 it added that HashiCorp had deleted six of the eight attacker branches; the two left are empty.
 
 ## The Plumber take
 
@@ -98,6 +98,7 @@ find . -name .terraform.lock.hcl -not -path '*/.terraform/*'
 - The second must list one lock file per Terraform root module, and each must be committed. A root module with no committed lock file resolves providers fresh on every run.
 - Per Aikido, pin exact versions of the affected providers, Vault and Consul, and hold `terraform init -upgrade`, Dependabot and Renovate bumps for them until HashiCorp confirms the rotation. Before you adopt a new release, check that it appears in HashiCorp's normal channels with a matching tag, changelog and announcement, not only that its signature verifies.
 - HashiCorp's [bulletin](https://discuss.hashicorp.com/t/hcsec-2026-64-security-update-regarding-hashicorp-ci-systems/78844) gives the same direction: pin Terraform dependencies with lock files, get providers through official channels such as the [Terraform Registry](https://registry.terraform.io/), and temporarily avoid automated upgrades of Terraform, providers and other HashiCorp software.
+- [StepSecurity](https://www.stepsecurity.io/blog/hashicorp-ci-bot-compromise-timeline) puts it as a date: pin to versions published before December 5. On GitHub, the latest releases still predate the incident, for example `terraform-provider-aws` v6.75.0 (December 3) and Vault v2.2.2 (November 12), so a lock file you have not touched since then is already there.
 
 #### Your logs
 
