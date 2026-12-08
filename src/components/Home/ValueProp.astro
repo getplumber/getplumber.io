@@ -173,10 +173,13 @@ import { Icon } from "astro-icon/components";
   }
 
   /* "Plumber Scan": the underline (10px under text + chevron, the site rule for chevron
-     links since the review of 2026-11-18) grows from the left and the chevron nudges right */
+     links since the review of 2026-11-18) grows from the left and the chevron nudges right.
+     Medium label and a 2px accent underline, like every chevron link (.link-arrow): the
+     review of 2026-12-01 found it all black on phones */
   .scan-link {
     position: relative;
     padding-bottom: 10px;
+    font-weight: 500;
     line-height: 1.4;
   }
   /* "Or run it yourself:" sits like the link label (HOME-White: both cap-trimmed over 10px)
@@ -194,8 +197,8 @@ import { Icon } from "astro-icon/components";
     position: absolute;
     inset-inline: 0;
     bottom: 0;
-    height: 1px;
-    background-color: currentColor;
+    height: 2px;
+    background-color: var(--color-primary-500);
     transform: scaleX(0);
     transform-origin: left;
     transition: transform 320ms ease;

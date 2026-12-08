@@ -108,22 +108,34 @@ const currLocale = getLocaleFromUrl(Astro.url);
       box-shadow 250ms ease,
       color 250ms ease;
   }
-  /* the hovered row also covers the shared rule above it with the accent */
-  .post-row:hover,
+  /* the hovered row also covers the shared rule above it with the accent. Touch screens get
+     no hover fill (review of 2026-12-01: a tapped row stayed blue on phones), keyboard focus
+     keeps it */
   .post-row:focus-visible {
     background-color: var(--color-primary-500);
     border-color: var(--color-primary-500);
     box-shadow: 0 -1px 0 var(--color-primary-500);
     outline: none;
   }
-  .post-row:hover .post-row__title,
   .post-row:focus-visible .post-row__title {
     color: var(--color-base-950);
   }
-  .post-row:hover .post-row__text,
-  .post-row:hover .post-row__meta,
   .post-row:focus-visible .post-row__text,
   .post-row:focus-visible .post-row__meta {
     color: rgb(22 24 24 / 0.9);
+  }
+  @media (hover: hover) {
+    .post-row:hover {
+      background-color: var(--color-primary-500);
+      border-color: var(--color-primary-500);
+      box-shadow: 0 -1px 0 var(--color-primary-500);
+    }
+    .post-row:hover .post-row__title {
+      color: var(--color-base-950);
+    }
+    .post-row:hover .post-row__text,
+    .post-row:hover .post-row__meta {
+      color: rgb(22 24 24 / 0.9);
+    }
   }
 </style>
