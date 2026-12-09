@@ -16,7 +16,8 @@
  * The rain columns are placed by a small script on the ink edges of the letters:
  * first column on the left edge of the P, last column on the right edge of the R,
  * one on the stem of the E and one at the centre. The copy block, bar and buttons are
- * inset to the same edges, as in Figma.
+ * inset to the same edges, as in Figma. The edges come from Inter's side bearings (canvas
+ * text metrics give the advance box in Safari, which shifted the columns there).
  */
 import Button from "@components/Button/Button.astro";
 import { hero } from "@config/en/homeData.json";
@@ -224,9 +225,17 @@ const letters = "PLUMBER".split("");
 <script>
   /**
    * Place the rain columns on the ink edges of the wordmark letters and inset the
-   * content block to the same edges. Uses canvas text metrics so side bearings of
-   * the glyphs are accounted for. Re-runs on resize, font load and view transitions.
+   * content block to the same edges. Re-runs on resize, font load and view transitions.
+   *
+   * The ink edges come from Inter's side bearings, in em, not from canvas measureText:
+   * Safari's canvas reports the advance box for these glyphs (actualBoundingBoxLeft 0,
+   * actualBoundingBoxRight the advance width), which put the columns about 17px left of
+   * the P and E stems and 6px right of the R. Values measured from InterVariable (wght 400)
+   * in Chrome; P, E and R share the same left bearing.
    */
+  const INTER_LEFT_BEARING = 0.0879; // P and E stems
+  const INTER_R_INK_RIGHT = 0.6133; // R: ink right edge from the start of its advance
+
   function placeHeroRain() {
     const inner = document.querySelector<HTMLElement>(".hero-inner");
     const wordmark = inner?.querySelector<HTMLElement>(".hero-wordmark");
@@ -236,29 +245,18 @@ const letters = "PLUMBER".split("");
     const letters = Array.from(wordmark.querySelectorAll<HTMLElement>("span"));
     if (letters.length < 7) return;
 
-    const style = getComputedStyle(wordmark);
-    const ctx = document.createElement("canvas").getContext("2d");
-    if (ctx) ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-
-    const ink = (el: HTMLElement) => {
-      const rect = el.getBoundingClientRect();
-      if (!ctx) return { left: rect.left, right: rect.right };
-      const m = ctx.measureText(el.textContent ?? "");
-      return {
-        left: rect.left - m.actualBoundingBoxLeft,
-        right: rect.left + m.actualBoundingBoxRight,
-      };
-    };
+    const em = parseFloat(getComputedStyle(wordmark).fontSize);
+    const inkLeft = (el: HTMLElement) => el.getBoundingClientRect().left + INTER_LEFT_BEARING * em;
 
     const base = rain.getBoundingClientRect();
-    const p = ink(letters[0]);
-    const e = ink(letters[5]);
-    const r = ink(letters[6]);
-    const left = p.left - base.left;
-    const right = base.right - r.right;
+    const pLeft = inkLeft(letters[0]);
+    const eLeft = inkLeft(letters[5]);
+    const rRight = letters[6].getBoundingClientRect().left + INTER_R_INK_RIGHT * em;
+    const left = pLeft - base.left;
+    const right = base.right - rRight;
 
     // columns are 5px wide and drawn 2px left of their coordinate
-    const targets = [left + 2, base.width / 2, e.left - base.left + 2, base.width - right - 3];
+    const targets = [left + 2, base.width / 2, eLeft - base.left + 2, base.width - right - 3];
     rain.querySelectorAll<HTMLElement>("[data-col]").forEach((col, i) => {
       if (targets[i] !== undefined) col.style.left = `${targets[i]}px`;
     });
