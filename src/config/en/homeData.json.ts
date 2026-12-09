@@ -268,7 +268,7 @@ export const proof = {
     { value: "200+", label: "open-source projects graded A or B" },
     { value: "140,000+", label: "open-source downloads" },
     { value: "110,000+", label: "public projects graded" },
-    { value: "260k+", label: "leaks found" },
+    { value: "260k+", label: "attack paths found" },
   ] as Stat[],
 };
 
