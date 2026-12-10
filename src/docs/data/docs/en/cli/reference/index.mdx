@@ -43,6 +43,7 @@ plumber analyze [flags]
 | `--pbom-cyclonedx` | No | - | Write PBOM in CycloneDX SBOM format |
 | `--sarif` | No | - | Write SARIF 2.1.0 results to file (for GitHub Code Scanning / GitLab Security Dashboard) |
 | `--glsast` | No | - | Write a GitLab SAST report (`gl-sast-report.json`) for the GitLab Security Dashboard / MR widget |
+| `--junit` | No | - | Write a JUnit XML report for GitLab's merge request **Test summary** widget (`artifacts:reports:junit`) |
 | `--csv` | No | - | Write results to a CSV file: every control with its `status`, plus one row per finding for failing controls |
 | `--ocsf` | No | - | Write OCSF Compliance Finding results (JSON array, schema 1.8.0) for OCSF consumers and GRC platforms |
 | `--mr-comment` | No | `false` | Post/update a Plumber comment on the merge request (MR pipelines only; requires `api` scope) |
@@ -437,6 +438,7 @@ By default Plumber prints a colorized, human-readable report to your terminal (`
 | CycloneDX SBOM | `--pbom-cyclonedx` | CycloneDX 1.5 (JSON) | Standard SBOM for security tooling such as Grype, Trivy, and Dependency-Track |
 | SARIF | `--sarif` | SARIF 2.1.0 | Findings for GitHub Code Scanning and the GitLab Security Dashboard |
 | GitLab SAST report | `--glsast` | GitLab SAST report schema v15.0.4 (`gl-sast-report.json`) | Findings for the GitLab Security Dashboard and the merge-request security widget |
+| JUnit XML | `--junit` | One test suite per control: a failed test case per finding, a passed one when the control found nothing, a skipped one when it did not run | The **Test summary** widget of a GitLab merge request, through `artifacts:reports:junit` |
 | CSV | `--csv` | Every control with its status, plus a row per finding ([columns below](#csv-columns)) | Spreadsheet tools, ad-hoc analysis, per-control history |
 | OCSF | `--ocsf` | OCSF 1.8.0 Compliance Finding (JSON array) | One event per control with an explicit pass/fail/warning/skipped status, for OCSF consumers and GRC platforms |
 
@@ -469,6 +471,7 @@ Plumber still collects the pipeline (the inventory *is* the collected data), the
 | Terminal | States plainly that no control ran and that there is no Plumber Score, where the grade would normally be |
 | JSON (`--output`) | `noControls: true`, no `plumberScore`, and every `*Result` block is `status: "skipped"` instead of `passed` |
 | CSV (`--csv`), OCSF (`--ocsf`) | Every control reports `skipped` (OCSF `Skipped`), never `passed` / `Pass` |
+| JUnit (`--junit`) | Still written, with every control as a skipped test case, so an `artifacts:reports:junit` upload does not fail on a missing file |
 | PBOM, CycloneDX | The collected inventory only: images, includes and upstream versions, with no per-image or per-include compliance flags |
 | SARIF (`--sarif`), GitLab SAST (`--glsast`) | **Not written.** An empty SARIF is what makes GitHub Code Scanning clear previously-reported alerts, and an empty GitLab SAST report shows a clean Security Dashboard. Writing either from a run that evaluated nothing would dismiss real alerts |
 
