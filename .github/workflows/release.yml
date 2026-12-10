@@ -33,7 +33,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           # semantic-release 26 needs >=26.13 (the other jobs stay on 22, with npm 10);
           # the runner cache lags, so fetch the latest 26.x
