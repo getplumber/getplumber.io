@@ -417,7 +417,7 @@ Flags an include (GitLab) or an action reference (GitHub) whose ref exists both 
   <Badge text="Needs configuration" variant="caution" />
 </div>
 
-Checks where the jobs that read secrets run. Each job in scope must ask for a runner you authorize: on GitLab through its `tags:`, on GitHub through its `runs-on:` labels or runner group. By default the jobs in scope are the ones with the built-in `secrets_access` capability. Raises [ISSUE-511](/docs/use-plumber/issues/ISSUE-511) (high) when the runner is not authorized and [ISSUE-512](/docs/use-plumber/issues/ISSUE-512) (high) when an expression decides whether it is. One issue per job, or per matrix combination when the runner comes from `${{ matrix.* }}`. Hidden GitLab jobs are skipped.
+Checks where the jobs that read secrets run. Each job in scope must ask for a runner you authorize: on GitLab through its `tags:`, on GitHub through its `runs-on:` labels or runner group. By default the jobs in scope are the ones with the built-in `secrets_access` capability. Raises [ISSUE-511](/docs/use-plumber/issues/ISSUE-511) (high) when the runner is not authorized and [ISSUE-512](/docs/use-plumber/issues/ISSUE-512) (high) when an expression decides whether it is. One issue per job, or per matrix combination when the runner comes from `${{ matrix.* }}`. Hidden GitLab jobs are skipped, and so are GitLab trigger jobs, which run on no runner.
 
 A job passes when it satisfies at least one `authorizedRunners` entry, asks for no `forbiddenLabels` label, and, with `forbidGithubOrGitlabHostedRunners`, cannot be picked up by a runner GitHub or GitLab.com operates. An enabled block must set at least one of these three rules.
 
@@ -505,15 +505,15 @@ capabilities:
 
 A grant every job inherits is not evidence about one job: a workflow-level `permissions:` block and GitLab keywords set under `default:` are not read by these fields.
 
-If `appliesTo` names a capability that the effective list does not declare, the control is reported as not evaluated rather than passing jobs it did not check, and `plumber config view` warns about it. In platform mode, Plumber uses the capability list the Platform serves as is.
+If `appliesTo` names a capability that the effective list does not declare, the control is reported as not evaluated rather than passing jobs it did not check, and `plumber config view` warns about it. In platform mode, Plumber uses only the capability list the Platform serves: until that list declares `secrets_access`, the control is reported as not evaluated with its default scope.
 
 #### How labels are matched
 
 - Patterns are globs where only `*`, `?`, `[...]` and `\` are special, so `$`, `{` and `}` are literal and `runs-on=${{ github.run_id }}` matches itself. `*` crosses `/`.
-- A job's labels are judged one by one. A label holding an expression is matched on its text as written: `runs-on=*` covers `runs-on=${{ github.run_id }}`. Whitespace inside `${{ }}` is ignored on both sides.
-- A pattern holding an expression requires that expression: `runs-on=${{ github.run_id }}` refuses `runs-on=foo` and `runs-on=${{ inputs.x }}`.
+- A job's labels are judged one by one. A pattern matches a label holding an expression only when it matches whatever value the expression takes: `runs-on=*` covers `runs-on=${{ github.run_id }}`, but `*corp*` does not cover `${{ vars.CORP_RUNNER }}`.
+- A pattern holding an expression, or a `$VARIABLE` on GitLab, requires that expression as written, ignoring whitespace inside `${{ }}`: `runs-on=${{ github.run_id }}` refuses `runs-on=foo` and `runs-on=${{ inputs.x }}`.
 - GitHub labels match ignoring case, as GitHub routes them. GitLab tags keep their case.
-- On GitHub, the job's labels are its `runs-on:` string, list, or `labels:` of the object form. The single-string form of on-demand runners, `runs-on=${{ github.run_id }}/runner=8cpu-linux-x64`, is split at `/` when every part is `key=value`. A job calling a reusable workflow is not judged itself: the called workflow's jobs are.
+- On GitHub, the job's labels are its `runs-on:` string, list, or `labels:` of the object form. The single-string form of on-demand runners, `runs-on=${{ github.run_id }}/runner=8cpu-linux-x64`, is split at `/` when every part is `key=value`. A pattern can also match that string as a whole, such as `team=a/pool=b`. A job calling a reusable workflow is not judged itself: the called workflow's jobs are.
 - On GitLab, the job's labels are its `tags:`, or the `default: tags:` it inherits unless it sets its own or `inherit:` turns them off. `parallel: matrix` tags are expanded like a GitHub matrix.
 
 #### Hosted runners

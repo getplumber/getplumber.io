@@ -2875,7 +2875,7 @@ jobs:
       goodExampleCaption: "The labels satisfy an authorized entry `runs-on=*`, `runner=*`. The single-string form `runs-on=${{ github.run_id }}/runner=8cpu-linux-x64` passes too.",
       tips: [
         "One issue per job, and per matrix combination when `runs-on:` comes from `${{ matrix.* }}`.",
-        "A label holding an expression is matched on its text as written, so `runs-on=*` covers `runs-on=${{ github.run_id }}`. No runner registered in advance can carry a label built from the run id, but the label still does not prove who started the runner.",
+        "A label holding an expression is covered only by a pattern that matches whatever value the expression takes: `runs-on=*` covers `runs-on=${{ github.run_id }}`, but `*corp*` does not cover `${{ vars.CORP_RUNNER }}`. No runner registered in advance can carry a label built from the run id, but the label still does not prove who started the runner.",
         "A label shows where a job is routed, not who owns the runner: a repository admin can add a self-hosted runner with any label. A runner group is stronger, since the organization decides which repositories it serves.",
         "GitHub larger runners are GitHub-hosted but use your own labels, so the hosted-runner rule cannot recognize them.",
         "A job that calls a reusable workflow is not judged itself: the called workflow's jobs are.",
