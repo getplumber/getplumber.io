@@ -1,0 +1,228 @@
+---
+title: "A pull request, a test file, a Terraform signing key"
+description: "On December 8, accounts with write access opened pull requests on Fivetran's Terraform provider whose tests read CI secrets, the release-signing key included. What Terraform users should do, and how to check that your own pull request tests cannot do the same."
+draft: false
+authors:
+  - plumber
+pubDate: 2026-12-09
+heroImage: ./heroImage.png
+categories:
+  - "News"
+  - "CI/CD"
+  - "Security"
+  - "Supply Chain"
+  - "GitHub Actions"
+  - "GitLab"
+---
+
+Between 22:12 UTC on December 8 and 01:35 UTC on December 9, 2026, three accounts with write access pushed attacker code to two Fivetran repositories: `terraform-provider-fivetran`, the provider published on the Terraform Registry as `fivetran/fivetran`, and the Go SDK `go-fivetran`. The code ran in GitHub Actions with the repositories' secrets. One run read the GPG key and passphrase that sign the provider's releases.
+
+Nothing was merged and no release has been published since. Three of the four pull requests changed no workflow at all: they added one Go file, and the project's own test workflow handed it the secrets. The pipeline was the door.
+
+## What happened
+
+![The Fivetran CI attack path: three accounts with write access open pull requests and push branches on two Fivetran repositories, the test runs read repository secrets and push encrypted dumps back to the repository, then the same five steps inside your own GitHub organization, from a write token to your users](./attack-path.svg)
+
+**The pushes**
+
+- 22:12 UTC: a first commit adds a new workflow, `release-metadata.yml`, on a `chore/release-metadata` branch. A retry followed as [pull request #702](https://github.com/fivetran/terraform-provider-fivetran/pull/702), closed three minutes after it was opened ([commit](https://github.com/fivetran/terraform-provider-fivetran/commit/9fcbe10b4ead7c04d0c7d0e5c6c478fdcc282ea0)). Per [SafeDep](https://safedep.io/blog/fivetran-ci-secret-theft), "These two attempts took nothing."
+- 22:47 UTC: [pull request #703](https://github.com/fivetran/terraform-provider-fivetran/pull/703) adds a single test file, `acceptance_env_test.go`, and no workflow change ([commit](https://github.com/fivetran/terraform-provider-fivetran/commit/20d8832e077068fa13a47b6411b332de0f07d86b)). The project's `testing` workflow runs on every pull request and passes the staging API key and secret to `go test`. The run succeeded, and per SafeDep, eight seconds after the test step started, a commit with the encrypted dump appeared in the repository ([commit](https://github.com/fivetran/terraform-provider-fivetran/commit/dace27de6c0b9af3c74d6cbb381d5f76cc5ca66d)).
+- 23:23 UTC: a push to a `chore/acceptance-matrix-4b7c` branch edits `testing.yml` to add that branch to the push trigger and to pass `GPG_PRIVATE_KEY` and `PASSPHRASE` to the test step ([commit](https://github.com/fivetran/terraform-provider-fivetran/commit/3eb798668b0e0d0148fda9848a805af610ea7297)). The run was later cancelled, but its dump commit was already in the repository at 23:24 ([commit](https://github.com/fivetran/terraform-provider-fivetran/commit/25aa411989fccd0c2371d09bb96ff1779157e7eb)).
+- 01:31 and 01:35 UTC: two more pull requests, [#704](https://github.com/fivetran/terraform-provider-fivetran/pull/704) and [go-fivetran #176](https://github.com/fivetran/go-fivetran/pull/176), each add one Go file and no workflow change. Both were closed by 01:37.
+- Every attacker commit we checked is unsigned. None of the pull requests was merged, and `main` did not change.
+
+**What left**
+
+- Per SafeDep, the runs collected the release-signing key and its passphrase, the staging API key and secret, a test certificate in `go-fivetran`, and the job's `GITHUB_TOKEN`, which "expired when the job ended."
+- "The attacker used no outside server." Per SafeDep, the dumps went back into the repository through the job's own token, which had write access to contents and had been saved in `.git/config` by the checkout step.
+- SafeDep: "With the key and its passphrase, an attacker can sign a provider build that Terraform accepts as Fivetran's."
+
+**What we know, and what we do not**
+
+- "How these accounts got write access to the repositories is still unknown." (SafeDep)
+- No release has appeared since. The latest provider is still [v1.9.58](https://registry.terraform.io/providers/fivetran/fivetran/latest), published December 2. The latest `go-fivetran` release, v1.3.22, was published on December 8 at 09:23 UTC, before the first push.
+- Fivetran has published no statement or security advisory that we could find, and nothing says yet whether the signing key has been revoked. The Terraform Registry still lists the same signing key (`BD40EF4531102765`) for v1.9.58.
+- Fivetran did react in the repositories: the `testing` workflows of both repositories were disabled at 02:37 UTC on December 9, and the provider's `release` workflow at 08:43 UTC (GitHub workflow records). [StepSecurity](https://www.stepsecurity.io/blog/fivetran-ci-secret-theft-timeline) counts six payloads over the night and writes that one dump's size suggests it holds the release-signing key.
+- SafeDep notes the same pattern as the HashiCorp CI incident three days earlier, and adds: "No public evidence ties the two to one actor."
+
+## The Plumber take
+
+**Your test job is a deploy job if it holds secrets.** Three of the four pull requests changed no workflow. They added a Go file, and the workflow on `main` did the rest: it runs the pull request's code with the staging keys in the environment. A reviewer looking at `.github/workflows/` would have seen nothing, and the job ran before any review anyway.
+
+**Your default branch is not where your secrets live.** Branch protection on `main` held. It did not matter. The signing key was a repository secret, so a workflow edited on a throwaway branch could ask for it by name. A key that signs what your users install belongs in an environment that only a release tag can reach, with a reviewer on it.
+
+**The token wrote the stolen data into your own repository.** No outside server, no unusual traffic. The workflow declared no `permissions:` block, so its token could write, and the checkout step left that token in `.git/config` for any code in the job to use. In our [State of CI/CD Security 2026](/blog/state-of-cicd-security-2026) research, 54% of projects have over-broad or undeclared workflow permissions.
+
+**Pipelines are production code.** This is the second time in a week that write access plus repository secrets was enough. If your board asks "could someone with one of our developer accounts walk off with our signing key?", the answer should take an hour, not a week.
+
+## Are you exposed?
+
+### The 60-second check
+
+<Aside variant="caution" title="Three quick checks">
+
+**1. Which Fivetran provider you lock today** (repo files, GitHub or GitLab):
+
+~~~bash
+grep -rn -A1 -F 'registry.terraform.io/fivetran/fivetran' --include=.terraform.lock.hcl .
+~~~
+
+The line under each hit is the locked version. `1.9.58` or older predates the incident. Keep it there, and do not adopt a newer version until Fivetran says what happened to the signing key.
+
+If you build on the Go SDK, check your `go.mod` files too:
+
+~~~bash
+grep -rnE 'github\.com/fivetran/go-fivetran v' --include=go.mod .
+~~~
+
+`v1.3.22` or older predates the incident. StepSecurity advises staying there until Fivetran says the account is secured.
+
+**2. Pull request tests that get secrets in your own repos**: list your workflows that run on `pull_request`, then the secrets they read:
+
+~~~bash
+grep -lE 'pull_request([^_[:alnum:]]|$)' .github/workflows/*.y*ml
+grep -nE '\$\{\{ *secrets\.' .github/workflows/<file from the list>
+~~~
+
+Every hit in a job that runs your tests or build on a pull request is readable by anyone who can open a pull request from a branch.
+
+**3. Your pipeline config**: run `plumber analyze github.com/OWNER/REPO` and look at `ISSUE-801` (a workflow declares no `permissions:`, so its token gets the repository default, which may be write) and `ISSUE-307` (checkout keeps the token on disk for the rest of the job). Together they flag the route the dumps took back into Fivetran's repository. Plumber does not flag secrets handed to pull request tests, or where your secrets live: check 2 covers that by hand.
+
+</Aside>
+
+### Detailed check
+
+Two questions, in this order:
+
+- **Exposed as a Fivetran user**: does your Terraform take new `fivetran/fivetran` releases automatically? No malicious release exists today. But the release-signing key was read, and until it is revoked, a valid signature on a new version proves less than usual.
+- **Exposed the same way**: could someone with write access to one of your repositories, or a stolen token, read your secrets by opening a pull request?
+
+The first is about this week. The second is about every week.
+
+#### Your files, GitHub or GitLab
+
+~~~bash
+grep -rn -A1 -F 'registry.terraform.io/fivetran/fivetran' --include=.terraform.lock.hcl .
+~~~
+
+- One hit per Terraform root module that uses the provider. A root module with no committed `.terraform.lock.hcl` resolves the provider fresh on every run: commit the lock file.
+- Hold `terraform init -upgrade`, Dependabot and Renovate bumps of `fivetran/fivetran` for now. Before you adopt a version newer than `1.9.58`, check that it has a matching tag, changelog and announcement from Fivetran, not only a valid signature.
+- SafeDep advises Fivetran to revoke the key, publish a new one to the Terraform Registry, and "check every signature made after 22:00 UTC on 8 December." Once Fivetran confirms that, your lock file will tell you which version to move to.
+- Go SDK users: the same rule for `github.com/fivetran/go-fivetran`. Keep `v1.3.22` or older in `go.mod` and hold Dependabot and Renovate bumps until Fivetran gives an update ([StepSecurity](https://www.stepsecurity.io/blog/fivetran-ci-secret-theft-timeline)).
+
+#### GitHub Actions
+
+Pull request workflows that hand secrets to your code (the two commands from check 2):
+
+~~~bash
+grep -lE 'pull_request([^_[:alnum:]]|$)' .github/workflows/*.y*ml
+grep -nE '\$\{\{ *secrets\.' .github/workflows/<file from the list>
+~~~
+
+- The first lists workflows triggered by `pull_request` (not `pull_request_target`). The second lists every secret a workflow reads. A secret passed to a step that runs tests, builds or scripts from the repository is readable by a pull request from a branch.
+- Fork pull requests do not get your secrets, unless a private repository is set to send them. Pull requests from a branch of the same repository do, and that is what anyone with write access, or a stolen token, can open.
+
+What a workflow token can do when it declares nothing:
+
+~~~bash
+gh api repos/OWNER/REPO/actions/permissions/workflow --jq .default_workflow_permissions
+~~~
+
+- `write` means every workflow without a `permissions:` block can push to the repository. Choose the read option under "Workflow permissions" in Settings > Actions > General, and declare `permissions: contents: read` at the top of each workflow.
+
+Runs on branches you do not recognise:
+
+~~~bash
+gh run list -R OWNER/REPO --limit 200 --json createdAt,event,headBranch,workflowName,url \
+  --jq '.[] | select(.headBranch != "main") | [.createdAt, .event, .headBranch, .workflowName, .url] | @tsv'
+~~~
+
+- Replace `main` with your default branch. Tag releases show up too. A run on a branch nobody remembers, by an account that does not usually push, is the pattern seen here.
+- Then list where your secrets live: `gh secret list -R OWNER/REPO`, `gh secret list -o ORG` and `gh api repos/OWNER/REPO/environments`. Repository and organization secrets reach every branch and every same-repository pull request. Environment secrets reach only what the environment allows.
+
+#### GitLab CI
+
+- Settings > CI/CD > Variables: mark signing, release and cloud variables as Protected. Pipelines on unprotected branches then do not get them. Leave merge request pipelines without access to protected variables.
+- Plumber's `ISSUE-201` flags unprotected variables once you turn on `cicdVariablesMustBeProtected` in your `.plumber.yaml` (off by default).
+
+## The fix that would have stopped it
+
+GitHub Actions, before: the pull request workflow from Fivetran's `main`, simplified. It runs the pull request's code with secrets, with a token that can write and is saved in `.git/config`.
+
+~~~yaml
+on:
+  pull_request:
+    branches: [ main ]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v2
+      - run: go test -v ./...
+        env:
+          API_KEY: ${{ secrets.API_KEY }}        # repository secret
+~~~
+
+After:
+
+~~~yaml
+on:
+  pull_request:
+    branches: [ main ]
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@<full-commit-sha>  # v4
+        with:
+          persist-credentials: false
+      - run: go test -short ./...                 # no secrets
+  acceptance:
+    needs: unit
+    runs-on: ubuntu-latest
+    environment: acceptance                       # secrets moved here,
+                                                  # required reviewer
+    steps:
+      - uses: actions/checkout@<full-commit-sha>  # v4
+        with:
+          persist-credentials: false
+      - run: go test -v ./...
+        env:
+          API_KEY: ${{ secrets.API_KEY }}         # environment secret
+~~~
+
+Then delete the repository-level copy of the secret. A pull request now gets unit tests with no secrets, and the acceptance job waits until a reviewer approves it. The token is read-only and not kept on disk, so nothing can be pushed back. Do the same for the release job: the signing key goes in a `release` environment limited to `v*` tags, with a reviewer, and a tag ruleset with "Restrict creations" stops a write token from creating `v*` tags.
+
+GitLab CI, same idea:
+
+~~~yaml
+acceptance:
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  environment:
+    name: acceptance
+  script:
+    - go test -v ./...   # API_KEY: protected variable, scoped to the
+                         # acceptance environment
+~~~
+
+Pair it with a protected default branch and a protected `acceptance` environment that needs an approval.
+
+## Key takeaways
+
+- On December 8 and 9, three accounts with write access ran attacker code in the CI of `terraform-provider-fivetran` and `go-fivetran`. Nothing was merged and no release has been published since.
+- One run read the GPG key and passphrase that sign the Fivetran Terraform provider. Fivetran has not said whether the key is revoked.
+- Keep `fivetran/fivetran` locked at `1.9.58` or older, commit `.terraform.lock.hcl`, and hold automatic upgrades until Fivetran gives an update. Same for `go-fivetran`: `v1.3.22` or older.
+- Three of the four pull requests changed no workflow: a test file was enough, because the pull request workflow passed secrets to the tests.
+- Run pull request tests without secrets, and put the jobs that need them behind an environment with a reviewer.
+- Declare `permissions: contents: read` in every workflow and set `persist-credentials: false` on checkout, so a job's token cannot write stolen data back into your repository.
+- Keep release and signing keys in an environment that only release tags can reach.
+
+## Next steps
+
+- Install the Plumber app to analyze and fix your pipelines: [github.com/apps/plumber-agent](https://github.com/apps/plumber-agent)
+- Scan your pipelines with the open source CLI: [/docs/cli/github](/docs/cli/github)
+- Star [getplumber/plumber](https://github.com/getplumber/plumber)
+- Sources: [SafeDep](https://safedep.io/blog/fivetran-ci-secret-theft), [StepSecurity](https://www.stepsecurity.io/blog/fivetran-ci-secret-theft-timeline), [terraform-provider-fivetran PR #702](https://github.com/fivetran/terraform-provider-fivetran/pull/702), [PR #703](https://github.com/fivetran/terraform-provider-fivetran/pull/703), [PR #704](https://github.com/fivetran/terraform-provider-fivetran/pull/704), [go-fivetran PR #176](https://github.com/fivetran/go-fivetran/pull/176), [commit 9fcbe10](https://github.com/fivetran/terraform-provider-fivetran/commit/9fcbe10b4ead7c04d0c7d0e5c6c478fdcc282ea0), [commit 20d8832](https://github.com/fivetran/terraform-provider-fivetran/commit/20d8832e077068fa13a47b6411b332de0f07d86b), [commit dace27d](https://github.com/fivetran/terraform-provider-fivetran/commit/dace27de6c0b9af3c74d6cbb381d5f76cc5ca66d), [commit 3eb7986](https://github.com/fivetran/terraform-provider-fivetran/commit/3eb798668b0e0d0148fda9848a805af610ea7297), [commit 25aa411](https://github.com/fivetran/terraform-provider-fivetran/commit/25aa411989fccd0c2371d09bb96ff1779157e7eb), [Terraform Registry, fivetran/fivetran](https://registry.terraform.io/providers/fivetran/fivetran/latest), [go-fivetran releases](https://github.com/fivetran/go-fivetran/releases)
