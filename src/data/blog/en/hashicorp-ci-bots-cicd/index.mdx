@@ -45,6 +45,7 @@ Nothing was merged and no default branch changed. No malicious release has been 
 - On December 7 at 18:51 UTC, HashiCorp published security bulletin [HCSEC-2026-64](https://discuss.hashicorp.com/t/hcsec-2026-64-security-update-regarding-hashicorp-ci-systems/78844): "we have not identified evidence that published community or enterprise releases of HashiCorp products have been compromised." HashiCorp says it is still identifying and rotating affected credentials, and is restricting new software releases while it investigates. Rotation is under way, not confirmed complete.
 - On December 8, HashiCorp updated the bulletin. Its investigation into the exposure of the Signore1 signing key "did not identify evidence that the key was compromised or exfiltrated", and its review of release-signing activity from December 4 to 8 "identified no unauthorized successful release-signing activity". The Vault release binaries it reviewed showed no integrity issues. The overall investigation is not complete, and the December 7 precautions remain in place.
 - On December 9, HashiCorp updated the bulletin again: it "has identified unauthorized access within the HCP Terraform environment", its hosted service formerly called Terraform Cloud, and has contained it by "suspending HCP Terraform services". Its [status page](https://status.hashicorp.com/incidents/01M9DS6RZCX399J3JDHHHVJ65W) lists HCP Terraform in full outage. HashiCorp says self-managed Vault, Terraform, Packer, Boundary, Consul and Nomad are not impacted by that access, that its own Terraform providers and Vault plugins "have been verified for release integrity", and that it "will notify any clients if we determine any impact to a client or client data". It asks for no new customer action and has not lifted the December 7 precautions.
+- On December 11 at 18:25 UTC, HashiCorp confirmed customer impact: "A small subset of customers have been impacted, and we have notified those customers directly." It does not say how many, or what was accessed. HCP Terraform is still suspended, with no restoration date, and the investigation is ongoing.
 - Per StepSecurity, as of December 9, no affected project has published a release since the compromise. On December 8 it added that HashiCorp had deleted six of the eight attacker branches; the two left are empty.
 
 ## The Plumber take
@@ -82,12 +83,16 @@ It finds `terraform init -upgrade`, `terraform_version: latest`, and HashiCorp i
 
 ### Detailed check
 
-Two questions, in this order:
+Three questions, in this order:
 
-- **Exposed as a HashiCorp user**: do your pipelines take new HashiCorp releases automatically? No malicious release has been found, and on December 8 HashiCorp said it found no evidence that its Signore1 signing key was exfiltrated. But its investigation is still ongoing, and it still advises against automated upgrades for now. If your pipelines run Terraform on HCP Terraform, HashiCorp's December 9 update says it suspended that service after finding unauthorized access inside it; HashiCorp says it will notify any client whose data is affected. Follow its status page before you rely on those runs again. HashiCorp has not confirmed that customer secrets were taken, but [Aikido](https://www.aikido.dev/blog/hcp-terraform-unauthorized-access) advises getting ready so you can rotate quickly if it does: list the credentials in your workspace variables and variable sets, check your Terraform state for secrets, and list the user, team, organization and agent tokens in use.
+- **Exposed as a HashiCorp user**: do your pipelines take new HashiCorp releases automatically? No malicious release has been found, and on December 8 HashiCorp said it found no evidence that its Signore1 signing key was exfiltrated. But its investigation is still ongoing, and it still advises against automated upgrades for now.
+- **Exposed as an HCP Terraform customer**: HashiCorp says it has notified the impacted customers directly, so first ask whoever owns your HCP Terraform organization whether that notice arrived.
+  - If it did, follow it, and treat the credentials stored there as exposed. [Aikido](https://www.aikido.dev/blog/hcp-terraform-unauthorized-access) gives an order for when customer secrets are taken: first the cloud credentials that can change your infrastructure, then tokens and the secrets in your state.
+  - If it did not, that is not an all-clear: HashiCorp has not said that everyone else is unaffected. Get ready to rotate, as Aikido advises: list the credentials in your workspace variables and variable sets, check your Terraform state for secrets, and list the user, team, organization and agent tokens in use.
+  - In both cases, check your cloud audit logs for actions taken with Terraform credentials that do not match your own runs, and follow HashiCorp's status page before you rely on HCP Terraform runs again.
 - **Exposed the same way**: could a token with write access to one of your repositories read your release or cloud secrets from a new branch?
 
-The first is about this week. The second is about every week.
+The first two are about this week. The last is about every week.
 
 #### Your files, GitHub or GitLab
 
@@ -203,7 +208,7 @@ Pair it with a protected `v*` tag and a protected `release` environment that nee
 
 - On December 5, two HashiCorp bot accounts with write access pushed secret-stealing workflows to 12 `hashicorp` repositories. No malicious release has been found.
 - Secrets named for HashiCorp's release and signing services were read by a workflow on a throwaway branch. HashiCorp's bulletin HCSEC-2026-64 says rotation is under way and it has found no evidence that published releases were compromised, nor, as of December 8, that its Signore1 signing key was exfiltrated.
-- On December 9, HashiCorp reported unauthorized access inside HCP Terraform, its hosted service, and suspended it. It says self-managed products are not impacted and will notify any client whose data is.
+- On December 9, HashiCorp reported unauthorized access inside HCP Terraform, its hosted service, and suspended it. It says self-managed products are not impacted. On December 11 it confirmed that "a small subset of customers have been impacted" and says it notified them directly: check whether you got that notice, and rotate what HCP Terraform held if you did.
 - Search your proxy, DNS and CI logs for the five indicators in HashiCorp's bulletin.
 - Pin exact HashiCorp versions, commit `.terraform.lock.hcl`, and hold automatic upgrades of HashiCorp tools and providers while HashiCorp's investigation and validation continue.
 - Pin HashiCorp's GitHub Actions, such as `hashicorp/setup-terraform`, to a full commit SHA instead of a tag.
