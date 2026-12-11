@@ -44,8 +44,8 @@ On December 10, 2026, at 17:06 UTC, `zotero-mcp-server` `0.18.1` went up on PyPI
 - 00:31 UTC on December 11: GitHub published the malware advisory [GHSA-997x-r2vh-w8r5](https://github.com/advisories/GHSA-997x-r2vh-w8r5). It lists only `0.18.1`, not `0.18.2` or the container images, so a dependency scan that relies on it alone will not flag those.
 - 03:46 UTC on December 11: the maintainer [answered on issue #955](https://github.com/54yyyu/zotero-mcp/issues/955#issuecomment-7609083777). `0.18.1` "was not published by the maintainer", and "We believe the account's credentials were stolen." How is not said. That fits SafeDep's reading: "the attacker most likely had the maintainer's GitHub account, credentials or computer, not a stolen PyPI token."
 - `0.18.0` is the last clean release, per the maintainer, SafeDep and StepSecurity. `main` carried the bad commits from 17:21 UTC on December 10 to 03:43 UTC on December 11: a clone, fork or build made in between still has them. Do not run `0.18.2` from any source.
-- The maintainer says the `0.18`, `0.18.1` and `0.18.2` container images are being removed. At about 23:30 UTC on December 11, all three were still [listed](https://github.com/54yyyu/zotero-mcp/pkgs/container/zotero-mcp/versions), with the same digests as before.
-- Announced next: a second approval for releases, no binaries in the repository, and container images only for tagged releases. At about 23:30 UTC on December 11, the `pypi` environment still had no protection rule. Wait for a new release that the maintainer announces before you go past `0.18.0`.
+- The maintainer says the `0.18`, `0.18.1` and `0.18.2` container images are being removed. At about 23:15 UTC on December 11, all three were still [listed](https://github.com/54yyyu/zotero-mcp/pkgs/container/zotero-mcp/versions), with the same digests as before.
+- Announced next: a second approval for releases, no binaries in the repository, and container images only for tagged releases. At about 23:15 UTC on December 11, the `pypi` environment still had no protection rule. Wait for a new release that the maintainer announces before you go past `0.18.0`.
 
 ## The Plumber take
 
