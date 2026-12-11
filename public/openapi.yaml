@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Plumber Platform API
-  version: 2.13.0
+  version: 2.17.0
   description: |-
     The HTTP API of the Plumber Platform, served by your Plumber instance under `/api/v1`.
 
@@ -207,11 +207,11 @@ paths:
       description: |-
         Served to the CLI (Bearer OIDC). One call returns the resolved policy set plus the data collection snapshot the CLI needs to evaluate certain controls.
 
-        - The resolved policy set is never empty (falls back to [Plumber default]).
+        - The resolved policy set may be empty: a project that no policy governs gets `policies: []`. The runner then evaluates nothing and pushes the nothing-evaluated marker with reason `no_policy`. There is no built-in fallback policy.
         - `snapshot.data` holds the collected project settings (branch protection, MR approval rules, CI variables) and may include `merged_yaml`, the resolved CI configuration, with an optional authoritative override from the CLI.
         - `snapshot.collected_at` says when the data collection snapshot was collected; it may be a cached read rather than a live call to the provider.
         - `snapshot.last_attempt_at` / `snapshot.last_attempt_outcome` say when the platform last tried to collect and how that try ended. Both are absent when no pass has ever run for the project.
-        - An authenticated project always gets 200, even with no prior activity: the response is then the derived [Plumber default]. There is no 404 for the OIDC-attributed project.
+        - An authenticated project always gets 200, even with no prior activity: the response then carries an empty policy set. There is no 404 for the OIDC-attributed project.
       security:
         - ciOIDC: []
       parameters:
@@ -222,7 +222,7 @@ paths:
           description: 'Provider project path or opaque id.'
       responses:
         '200':
-          description: Resolved context (never empty; falls back to [Plumber default] when no config is assigned yet).
+          description: Resolved context. `policies` is empty when no policy governs the project.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ProjectContext' }
@@ -968,7 +968,7 @@ paths:
       operationId: listProjects
       summary: Visibility-filtered asset inventory, keyset-paginated (Member)
       description: |-
-        The project inventory of the git instance the caller is logged into, filtered to what the caller can see on the provider. By default only live, unarchived projects are listed (the same population as `GET /overview`); `archived=true` and `provider_deleted=true` each opt their own population back in.
+        The project inventory of the git instance the caller is logged into, filtered to what the caller can see on the provider. By default archived projects are listed and projects deleted on the provider are not: the default `total` equals `GET /overview`'s `projects_total`. `archived=false` hides archived projects; `provider_deleted=true` lists deleted ones.
 
         Keyset pagination: `after` is the opaque cursor from a previous response's `next_cursor` (never parse it); `per_page` defaults to 20 and is capped at 100; `total` counts every visible row matching every filter, across every page. A malformed `after` answers 400; a cursor minted under a different `sort`/`order` restarts from the first page of the requested sort instead of erroring.
 
@@ -1012,13 +1012,13 @@ paths:
         - name: archived
           in: query
           required: false
-          schema: { type: boolean, default: false }
-          description: 'Defaults to false: archived rows are excluded (the same population GET /overview uses). true opts them back in, independently of provider_deleted; a row returned this way still carries its own archived/provider_deleted flags. Any value other than "true" or "false" is a 400.'
+          schema: { type: boolean, default: true }
+          description: 'Omitted or true lists archived projects with the others; false hides them. There is no archived-only filter. Each row carries its own archived flag. Any value other than "true" or "false" is a 400.'
         - name: provider_deleted
           in: query
           required: false
           schema: { type: boolean, default: false }
-          description: 'Defaults to false: provider-deleted rows are excluded (the same population GET /overview uses). true opts them back in, independently of archived; a row returned this way still carries its own archived/provider_deleted flags. Any value other than "true" or "false" is a 400.'
+          description: 'Defaults to false: projects deleted on the provider are hidden (GET /overview never counts them). true opts them back in, independently of archived; each row carries its own provider_deleted flag. Any value other than "true" or "false" is a 400.'
         - name: q
           in: query
           required: false
@@ -1028,7 +1028,12 @@ paths:
           in: query
           required: false
           schema: { type: string, format: uuid }
-          description: 'Projects this policy governs: direct assignment, reached through a portfolio the policy is attached to (explicit membership or a group: rule), or, when the policy applies to all, every live project of the org within its scope filter whatever its deployment status; archived and provider-deleted projects excluded. Coverage, the stale and no-result counts and licence seats still count onboarded projects only. The same set policy_ids on each row lists.'
+          description: 'Projects this policy governs: direct assignment, reached through a portfolio the policy is attached to (explicit membership or a group: rule), or, when the policy applies to all, every project of the org within its scope filter whatever its deployment status, archived ones included. A project deleted on the provider is listed only with provider_deleted=true, and only when a direct assignment or a portfolio reaches it. Coverage, the stale and no-result counts and licence seats still count onboarded projects only. The same set policy_ids on each row lists.'
+        - name: no_policy
+          in: query
+          required: false
+          schema: { type: boolean }
+          description: 'Optional filter. true keeps only the projects that no policy governs: not directly assigned, not reached through a portfolio, and not matched by a policy that applies to all (a project assigned to a policy whose scope filter excludes it counts as ungoverned). The same rows report policy_count 0. Such a project is not analyzed and shows no score. false and omitted both mean no filter. Combine with deployment_status=onboarded to list onboarded projects that are in no policy. Any value other than "true" or "false" is a 400.'
         - { name: portfolio_id, in: query, required: false, schema: { type: string, format: uuid }, description: 'Projects in the portfolio''s resolved membership (explicit membership or a group: rule prefix match), the same set portfolio_ids on each row is drawn from.' }
         - { name: language, in: query, required: false, schema: { type: string }, description: 'Matches a key of the row''s languages map, case-insensitively. A row with no languages collected yet never matches.' }
         - { name: last_active_since, in: query, required: false, schema: { type: string, format: date }, description: 'Inclusive lower bound on last_activity_at (UTC calendar date). A row with no last_activity_at is excluded.' }
@@ -1097,10 +1102,11 @@ paths:
           schema: { type: array, items: { $ref: '#/components/schemas/VersionCheck' } }
           description: 'The same multi-value filter listProjects declares, with identical meaning and validation.'
         - { name: coverage, in: query, required: false, schema: { $ref: '#/components/schemas/CoverageState' }, description: 'The same filter listProjects declares.' }
-        - { name: archived, in: query, required: false, schema: { type: boolean, default: false }, description: 'The same default-excluded population toggle listProjects declares.' }
-        - { name: provider_deleted, in: query, required: false, schema: { type: boolean, default: false }, description: 'The same default-excluded population toggle listProjects declares.' }
+        - { name: archived, in: query, required: false, schema: { type: boolean, default: true }, description: 'The same archived toggle listProjects declares: omitted or true lists archived projects, false hides them.' }
+        - { name: provider_deleted, in: query, required: false, schema: { type: boolean, default: false }, description: 'The same provider_deleted toggle listProjects declares: omitted or false hides projects deleted on the provider, true lists them.' }
         - { name: q, in: query, required: false, schema: { type: string }, description: 'The same substring filter over the project path or the display name listProjects declares, so the two routes always agree on which projects one query string selects.' }
-        - { name: policy_id, in: query, required: false, schema: { type: string, format: uuid }, description: 'The same governed-set filter listProjects declares: direct assignment, portfolio-reached, or, for an all policy, every live project of the org within its scope filter whatever its deployment status, archived and provider-deleted projects excluded; coverage, the stale and no-result counts and licence seats still count onboarded projects only.' }
+        - { name: policy_id, in: query, required: false, schema: { type: string, format: uuid }, description: 'The same governed-set filter listProjects declares: direct assignment, portfolio-reached, or, for an all policy, every project of the org within its scope filter whatever its deployment status, archived ones included and projects deleted on the provider excluded; coverage, the stale and no-result counts and licence seats still count onboarded projects only.' }
+        - { name: no_policy, in: query, required: false, schema: { type: boolean }, description: 'The same optional filter listProjects declares: true keeps only the projects that no policy governs.' }
         - { name: portfolio_id, in: query, required: false, schema: { type: string, format: uuid }, description: 'The same resolved-membership filter listProjects declares.' }
         - { name: language, in: query, required: false, schema: { type: string }, description: 'The same languages-key filter listProjects declares.' }
         - { name: last_active_since, in: query, required: false, schema: { type: string, format: date }, description: 'The same inclusive lower bound listProjects declares.' }
@@ -1136,7 +1142,7 @@ paths:
         Starts onboarding for every project in the batch: sets its directly-assigned policies to exactly the submitted `policy_ids` (never a diff), starts a new onboarding attempt and queues the merge request that adds the Plumber integration. On an instance using the external CI configuration method there is no merge request: the project's CI configuration path is written to point at the instance's central CI file, the project moves to in progress and its first Plumber run is started; it becomes onboarded once that run's results arrive from its default branch. Always 200 with per-item results: `{accepted: [{project_id, onboarding_id, warnings}], rejected: [{project_id, reason}]}`; a rejected item is left untouched. Requires Maintainer or above.
 
         - `project_ids` must be non-empty; `project_ids` and `policy_ids` are each capped at 100 entries (400 otherwise, before any per-item work). An empty `policy_ids` clears every direct assignment; the project still resolves whatever a covering group grants it.
-        - Removing a policy this way closes the project's open issues that no longer require any policy; the project is not marked stale.
+        - Removing a policy this way hides the project's issues that no policy applying to the project requires any more (their status and history are kept; they come back when such a policy detects them again); the project is not marked stale.
         - Rejection reasons: `not_found` (unknown, foreign or invisible project, indistinguishable), `not_onboardable` (already onboarded, or a removal in flight; an unboarded project is onboardable again), `no_component` (no integration component configured on the instance), `already_pending` (an attempt is already in flight), `provider_unsupported`, `policy_not_found` (a policy unknown or of another organization), `ci_disabled` (the project's CI/CD is disabled), `ci_config_external` (the project's CI configuration path names an external location other than this instance's central file, or any external location on an instance using the CI file method), `external_ci_config_not_ready` (the instance integrates through an external CI configuration and its central file is not ready: never checked, unreadable, or missing the component).
         - `warnings` on an accepted item are best-effort notes from the project's last synced listing: `no_shared_runners` (shared runners disabled for this project; a specific runner may still be configured).
         - Licence cap: if onboarding the whole batch would push the org past its licence's `project_limit`, the call answers 422 before any per-item work.
@@ -1159,7 +1165,7 @@ paths:
           description: 'The caller is below Maintainer, or the provider refused the caller''s token; log in again, or the account may have been blocked.'
         '415':
           description: 'Content-Type is not application/json (application/json; charset=utf-8 is accepted, application/json-patch+json is refused). No project in the batch is onboarded.'
-        '422': { description: 'Licence project cap exceeded: onboarding this batch would push the org past its licence''s project_limit. The message names the current usage count and the limit (see LicenceStatus/LicenceUsage); no project in the batch is onboarded. A project already counted against the licence (LicenceUsage.project_ids) consumes no additional slot on re-onboard.' }
+        '422': { description: 'Licence project cap exceeded: onboarding this batch would push the org past its licence''s project_limit. The message names the current usage count and the limit (see LicenceStatus/LicenceUsage); no project in the batch is onboarded. A project already counted against the licence (LicenceUsage.project_ids) consumes no additional slot on re-onboard, and an archived project (refused per item with reason `archived`) consumes none.' }
         '500':
           description: 'An internal failure, not caused by the request; the body is the fixed string "onboard request failed".'
         '503':
@@ -1348,10 +1354,11 @@ paths:
           schema: { type: array, items: { $ref: '#/components/schemas/VersionCheck' } }
           description: 'The same multi-value filter listProjects declares, with identical meaning and validation.'
         - { name: coverage, in: query, required: false, schema: { $ref: '#/components/schemas/CoverageState' }, description: 'The same filter listProjects declares.' }
-        - { name: archived, in: query, required: false, schema: { type: boolean, default: false }, description: 'The same default-excluded population toggle listProjects declares. Narrows both halves.' }
-        - { name: provider_deleted, in: query, required: false, schema: { type: boolean, default: false }, description: 'The same default-excluded population toggle listProjects declares. Narrows both halves.' }
+        - { name: archived, in: query, required: false, schema: { type: boolean, default: true }, description: 'The same archived toggle listProjects declares: omitted or true lists archived projects, false hides them. Narrows both halves.' }
+        - { name: provider_deleted, in: query, required: false, schema: { type: boolean, default: false }, description: 'The same provider_deleted toggle listProjects declares: omitted or false hides projects deleted on the provider, true lists them. Narrows both halves.' }
         - { name: q, in: query, required: false, schema: { type: string }, description: 'The same substring filter over the project path or the display name listProjects declares. It narrows the counts too: a group''s count reflects only the descendants that match.' }
-        - { name: policy_id, in: query, required: false, schema: { type: string, format: uuid }, description: 'The same governed-set filter listProjects declares: direct assignment, portfolio-reached, or, for an all policy, every live project of the org within its scope filter whatever its deployment status, archived and provider-deleted projects excluded; coverage, the stale and no-result counts and licence seats still count onboarded projects only.' }
+        - { name: policy_id, in: query, required: false, schema: { type: string, format: uuid }, description: 'The same governed-set filter listProjects declares: direct assignment, portfolio-reached, or, for an all policy, every project of the org within its scope filter whatever its deployment status, archived ones included and projects deleted on the provider excluded; coverage, the stale and no-result counts and licence seats still count onboarded projects only.' }
+        - { name: no_policy, in: query, required: false, schema: { type: boolean }, description: 'The same optional filter listProjects declares: true keeps only the projects that no policy governs.' }
         - { name: portfolio_id, in: query, required: false, schema: { type: string, format: uuid }, description: 'The same resolved-membership filter listProjects declares.' }
         - { name: language, in: query, required: false, schema: { type: string }, description: 'The same languages-key filter listProjects declares.' }
         - { name: last_active_since, in: query, required: false, schema: { type: string, format: date }, description: 'The same inclusive lower bound listProjects declares.' }
@@ -1557,7 +1564,7 @@ paths:
       operationId: recheckPolicy
       summary: Manually re-trigger analysis for a policy's stale-family projects (Member, visible only)
       description: |-
-        Enqueues a re-check for every project assigned to the policy (directly or through a portfolio) that the caller can see and that is currently `stale` or `no result received`. Visible members already `running` or `fresh` are skipped. Requires Member.
+        Enqueues a re-check for every project assigned to the policy (directly or through a portfolio) that the caller can see and that is currently `stale` or `no result received`. Visible members already `running` or `fresh` are skipped, and so are archived projects and projects deleted on the provider (neither can run a pipeline). Requires Member.
 
         - `triggered` and `skipped` count the caller's visible projects only.
         - Zero stale visible members is not an error: `202 {"triggered": 0, "skipped": n}`.
@@ -1644,9 +1651,9 @@ paths:
       description: |-
         The coverage rollup (adoption counts) over the caller's visible projects. Requires Member.
 
-        - Counts cover live, unarchived projects only: archived and provider-deleted projects are always excluded (unlike `GET /projects`, whose `archived`/`provider_deleted` parameters restore them there).
+        - Counts include archived projects, in the total and in every coverage figure (each in the bucket its state gives), and always leave out projects deleted on the provider: the same population as the default `GET /projects`.
         - Counts are scoped to the caller's own org, provider and instance (the git instance they are logged into), never narrowed to one portfolio or policy. `GET /sync/status` is scoped to the org alone.
-        - `score_points`/`score_letter` are the org-wide score average, a different scope: not narrowed to the login instance and not visibility-filtered (see `Overview.score_points`).
+        - `score_points`/`score_letter` are the score average over the projects the caller can see (see `Overview.score_points`).
       security:
         - sessionCookie: []
       responses:
@@ -1670,8 +1677,10 @@ paths:
         A bounded date series in the org calendar, one point per day the org has data for; not the standard list envelope. Requires Member.
 
         - `from`/`to` are `YYYY-MM-DD` calendar dates in the org calendar, both optional: `to` defaults to today, `from` to `to` minus 89 days. The range must not exceed 400 days and `from` must not be after `to` (400 otherwise).
-        - Each `day` is the average, rounded to one decimal, of the latest run points as of that day's end across every project of the org that has a scorable run: every project and every instance, not narrowed to the caller's instance and not visibility-filtered (the history of `Overview.score_points`). A day on which no project had a scorable run is absent from `items`, never a zero.
+        - Each `day` is the average, rounded to one decimal, of the latest run points as of that day's end across the projects the caller can see that have a scorable run (the history of `Overview.score_points`). A caller who sees every project is served the stored daily series. A day on which no project had a scorable run is absent from `items`, never a zero.
         - Days before today come from the stored daily rollup; if the range includes today, a live point for today is appended, and omitted if it cannot be computed.
+        - A project with a run analyzed while no policy applied to it is left out of every day from that run until a later run carries a score again, on the branch its score is read from (the default branch once it has a run there), as it is of `Overview.score_points`. Days before that run, and runs recorded before the release that introduced this rule, are unchanged.
+        - A caller who cannot see every project is not served the stored days: each `day` is computed on request over the projects the caller can see today, each read at its latest run before that day's end. Days older than the retention window are not served to that caller, and a past day can differ from the one shown to someone who sees every project when the organization's projects changed since that day. Such a trend that cannot be computed within 15 seconds answers 500.
         - `items` is ordered by `day` ascending, with no backfill and no interpolation: a gap stays a gap.
         - Days follow the org's own `timezone` setting, the same for every viewer; render `day` as a label, never through the browser clock. The response's `timezone` field names that calendar.
       security:
@@ -1732,7 +1741,7 @@ paths:
       operationId: listIssues
       summary: The issues list, over the caller's visible projects (Member)
       description: |-
-        One page of issues across the caller's visible projects. Every filter is optional; different filters AND together. Without a `status` filter, Dismissed issues are excluded; `status=Dismissed` shows them. Requires Member.
+        One page of issues across the caller's visible projects. Every filter is optional; different filters AND together. Without a `status` filter, Dismissed issues are excluded; `status=Dismissed` shows them. Issues that no policy applying to their project requires any more are hidden: never listed, never counted. Their history is kept and they come back when such a policy detects them again. Requires Member.
 
         - `status`, `severity`, `control_type`, `issue_type` and `owner` are multi-value: repeat the parameter to OR values within one filter, at most 100 values each (a 101st answers 400). There is no single-value alias.
         - `sort` (`first_detected_at` | `updated_at` | `severity`, default `first_detected_at`) picks the ordering key and `order` (`asc` | `desc`, default `desc`) its direction. `severity` orders semantically: `critical` > `high` > `medium` > `low` > unset. Any other value answers 400.
@@ -1919,7 +1928,7 @@ paths:
       operationId: issuesTrend
       summary: Daily open-issue count trend over the caller's visible issues (Member)
       description: |-
-        For each day in the range, the count of matching issues that were `Detected` or `In progress` at the end of that day in the org calendar, reconstructed exactly from the issue history. Requires Member.
+        For each day in the range, the count of matching issues that were `Detected` or `In progress` at the end of that day in the org calendar, reconstructed exactly from the issue history. Past days are unchanged when an issue is hidden: it stops counting as open from the day it was hidden on (under the `policy` filter, a hidden issue no longer matches the policy, so it leaves every day of that series). Requires Member.
 
         - Accepts the same filters as `listIssues` except `status` (the series itself is the status dimension): `control_type`, `issue_type`, `severity`, `project`, `portfolio`, `policy`, `owner`, `q`, `fixable` and `provider_deleted`, with the same semantics, except `fixable`: see its own parameter description below for the one difference.
         - Filters evaluate against each issue's current attributes, not its attributes on that day: `owner` and `severity` narrow every day of the series to issues currently owned by that user or currently at that severity.
@@ -1994,7 +2003,7 @@ paths:
       operationId: getIssueDetail
       summary: One issue's full detail, including its status-move history (Member, visible only)
       description: |-
-        One issue's full detail, including its status history. The issue must belong to the caller's org and to a project the caller can see; otherwise 404. Requires Member.
+        One issue's full detail, including its status history. The issue must belong to the caller's org and to a project the caller can see, and must not be hidden (no policy applying to its project requires it any more); otherwise 404. Requires Member.
       security:
         - sessionCookie: []
       parameters:
@@ -3005,9 +3014,10 @@ paths:
       operationId: listPolicyTemplates
       summary: The fixed policy template catalog (Member)
       description: |-
-        A fixed catalog of starter policies pre-filled with a recognized framework's control groups and controls: ISO27001 & ISO27002, SecNumCloud (SnC), OWASP, and a blank starter. Each entry's `content` has the shape `PUT /config/policies/{id}/content` accepts: to create a policy from a template, call `createPolicy` for the metadata, then `replacePolicyContent` with the template's `content`. Requires Member.
+        A fixed catalog of starter policies: three pre-filled with a recognized framework's control groups and controls (ISO27001 & ISO27002, SecNumCloud (SnC), OWASP), Plumber default, and a blank starter. Each entry's `content` has the shape `PUT /config/policies/{id}/content` accepts: to create a policy from a template, call `createPolicy` for the metadata, then `replacePolicyContent` with the template's `content`. Requires Member.
 
-        - Always exactly four items, in a fixed order: `iso27001`, `secnumcloud`, `owasp`, `blank`. The catalog never changes at runtime and carries no ids.
+        - Always exactly five items, in a fixed order: `iso27001`, `secnumcloud`, `owasp`, `plumber-default`, `blank`. The catalog never changes at runtime and carries no ids.
+        - `plumber-default` holds one control group with the controls the Plumber CLI enables by default, with its default settings, at the CLI version this platform is built with; its `color` is `#0e7490`. Like every template, it is applied to nothing until you create a policy from it and that policy applies to projects.
         - `blank`'s `content.control_groups` is an empty array; its `color` is `#6b7280`.
       security:
         - sessionCookie: []
@@ -3029,7 +3039,6 @@ paths:
       description: |-
         Every policy defined for the caller's org, alphabetical by name. Requires Member.
 
-        - The [Plumber default] policy is never listed: it is derived and report-only, not editable.
         - On a fresh install three packs (ISO27001 & ISO27002, SecNumCloud (SnC), OWASP) are seeded once for the default org and appear like any other policy: an org may edit or delete them, and an upgrade never re-creates them.
         - `page` (default 1, minimum 1) and `per_page` (default 20, capped at 100) paginate; `total` counts every match across every page.
         - `q` is a case-insensitive literal substring filter on `name`. The score trend read (`GET /config/policies/score-history`) takes ids from this list and has no search parameter of its own.
@@ -3096,7 +3105,7 @@ paths:
         - Exactly one of `policy_id` (preview against that policy's saved direct and portfolio assignments) or the explicit form (`project_ids` and/or `portfolio_ids`) must be supplied; both or neither is a 400.
         - `scope_filter` is required but nullable: null previews the unfiltered candidate set (`matched_count` equals the candidate count, `unclassified_count` is 0).
         - `page` (default 1, minimum 1) and `per_page` (default 20, capped at 100) ride the request body; `total` always equals `matched_count`.
-        - `items` only lists the projects the caller can see; `matched_count`/`excluded_count`/`unclassified_count` are org-level. In the explicit form, submitted `project_ids` the caller cannot see are dropped before resolution and count nowhere, indistinguishable from unknown ids; `portfolio_ids` are not filtered.
+        - `items` and `matched_count`/`excluded_count`/`unclassified_count` are counted over the projects the caller can see, so every page but the last is full and `unclassified_count` agrees with the policy's own `unclassified_count` for the same filter. In the explicit form, submitted `project_ids` the caller cannot see are dropped before resolution and count nowhere, indistinguishable from unknown ids; `portfolio_ids` are accepted as submitted, and the projects they reach count only when the caller can see them.
       security:
         - sessionCookie: []
       requestBody:
@@ -3129,6 +3138,7 @@ paths:
         - `ids` is a repeated query parameter, 1 to 100 entries; zero, more than 100, or a malformed entry is a 400.
         - An unknown id, or one belonging to a different org, is not an error: it yields an entry with an empty inner `items` list.
         - `from`/`to` are calendar dates in the org calendar, both optional (default: the last 90 days ending today), one range shared across every id.
+        - A caller who cannot see every project is not served the stored days: each `day` is computed on request over the projects the caller can see today that the policy governs today, each read at its latest run before that day's end. Days older than the retention window are not served to that caller, and a past day can differ from the one shown to someone who sees every project when the projects the policy governs changed since that day. Such a trend that cannot be computed within 15 seconds answers 500.
         - Days are the org's own calendar (its `timezone` setting), the same for every viewer: render `day` as a label, never through the browser clock. The response's `timezone` field names that calendar.
         - An undocumented query parameter is a 400 naming it.
       security:
@@ -3191,10 +3201,11 @@ paths:
       description: |-
         Updates the metadata only; control groups, controls and assignments have their own PUT endpoints. Requires Maintainer.
 
-        - A name, description, color, enforcement or min_points change marks nothing stale. A `scope_filter` or `applies_to` change is a membership change: exactly the projects entering or leaving the governed set go stale, and a flip of `applies_to` to `assigned` closes the issues of every project that loses the policy.
+        - A name, description, color, enforcement or min_points change marks nothing stale. A `scope_filter` or `applies_to` change is a membership change: exactly the projects entering or leaving the governed set go stale, and every project that leaves it (a narrower scope filter, or a flip of `applies_to` to `assigned`) has the issues that no policy applying to it requires any more hidden.
         - `applies_to` keeps its stored value when absent; every other field is replaced.
         - Last save wins: concurrent edits are not merged.
         - `name` must stay unique within the org (case-sensitive); renaming onto an existing name is a 409 and nothing is updated.
+        - `PUT /config/policies/{id}/assignments` judges which assignments its list shows with the scope filter stored when it runs: a client that changes the scope filter and the assignments in one save replaces the assignments first, then sends this update.
       security:
         - sessionCookie: []
       parameters:
@@ -3224,14 +3235,14 @@ paths:
         Deletes the policy and cascades its control groups, controls and assignments. Requires Maintainer.
 
         - The projects the policy governed (its scope-filtered set) are marked stale; a project the scope filter excluded is not.
-        - Issues referencing the deleted policy are closed across the whole org; each affected project receives a `project.update` event carrying its `issues_closed`.
+        - Issues that no policy applying to their project requires any more once the policy is gone are hidden across the whole org (status and history kept); each affected project receives a `project.update` event carrying its `issues_closed`.
       security:
         - sessionCookie: []
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         '204':
-          description: 'Deleted; the governed projects are marked stale and every project whose issues were closed receives a project.update event.'
+          description: 'Deleted; the governed projects are marked stale and every project whose issues were hidden receives a project.update event.'
         '400': { description: Malformed policy id (not a valid uuid). }
         '401': { description: No live session. }
         '403':
@@ -3249,15 +3260,17 @@ paths:
       operationId: listPolicyProjects
       summary: The policy's direct coverage, with per-policy score and open issue count, paginated
       description: |-
-        The projects the policy directly covers: its explicit project assignments or, when `applies_to` is `all`, every live project of the org within its scope filter (archived and provider-deleted projects excluded). Projects reached only through a portfolio are not listed (see `PolicyAssignmentsPreview.portfolio_reach_count`). Offset-paginated (`page`/`per_page`); deep pages may be slow on an `all` policy. Requires Member or above.
+        By default, the projects the policy directly covers: its explicit project assignments or, when `applies_to` is `all`, every project of the org within its scope filter, archived ones included, except projects deleted on the provider. Projects reached only through a portfolio are not listed by default (see `PolicyAssignmentsPreview.portfolio_reach_count`); `membership=governed` lists them too. Offset-paginated (`page`/`per_page`); deep pages may be slow on an `all` policy. Requires Member or above.
 
         - `{id}` must belong to the caller's own org (404 otherwise; unknown ids and ids belonging to a different org are indistinguishable).
-        - `items` only lists the projects the caller can currently see; `total` is not filtered this way.
+        - Items and `total` count only the projects the caller can see, whatever `membership` is, so every page but the last is full.
         - `page` (default 1, minimum 1) and `per_page` (default 20, capped at 100).
         - Each row carries `name`/`name_with_namespace`, this policy's own per-project score (`policy_score_points`/`policy_score_letter`/`policy_score_withheld`, taken from the project's latest run and distinct from the project's global score; the third field says whether that run evaluated any control of this policy) and `open_issue_count` (issues requiring this policy only, never the project's total).
         - A project the policy's scope filter excludes is not returned, and `total` moves with it.
+        - `membership`: `direct` (the default) lists the projects described above. `governed` lists every project the policy governs: its direct assignments plus, for an assigned policy, the projects reached through its portfolios (explicit members and group rule matches, minus the projects each portfolio excludes), each listed once, within the same scope filter and filters. Group rules only match projects on the caller's own provider instance. On an `all` policy, or a policy without portfolios, both values return the same list. Rows carry the same fields either way; nothing says how a project is reached.
         - `sort`/`order`: closed, case-sensitive enums. `sort=policy_score_points&order=asc` (the default) is worst-first. A project this policy has never scored (empty `policy_score_letter`) sorts last regardless of `order`; a withheld row (`policy_score_withheld` true) orders with the zeros, the flag saying that 0 is not a grade. `path` orders by the row's `path`. `id` is always the final tiebreak.
-        - `freshness`/`language`/`last_active_since`/`last_active_before`/`archived`/`provider_deleted`: the same six facets as `GET /projects`, narrowing this list on top of the scope filter; `total` narrows identically. Under `applies_to = all`, `archived=true` or `provider_deleted=true` only returns dead projects the policy still governs through a direct assignment.
+        - `freshness`/`language`/`last_active_since`/`last_active_before`/`archived`/`provider_deleted`: the same six facets as `GET /projects`, narrowing this list on top of the scope filter; `total` narrows identically. Archived projects are listed by default (`archived=false` hides them). Under `applies_to = all`, `provider_deleted=true` only returns deleted projects the policy still governs through a direct assignment.
+        - Each row carries `archived` and `provider_deleted`, the project's own flags.
       security:
         - sessionCookie: []
       parameters:
@@ -3266,6 +3279,7 @@ paths:
         - { name: per_page, in: query, schema: { type: integer } }
         - { name: sort, in: query, required: false, schema: { type: string, enum: [policy_score_points, path], default: policy_score_points }, description: 'Sort key. policy_score_points orders by this policy''s own per-project score, worst-first by default; a project this policy has never scored sorts last regardless of order. path orders by the row''s path. Default policy_score_points. id is always the final tiebreak. Any other value is a 400 naming the field and the allowed set.' }
         - { name: order, in: query, required: false, schema: { type: string, enum: [asc, desc], default: asc }, description: 'Sort direction, paired with sort. Default asc; sort=policy_score_points&order=asc (the default pair) is worst-first. Any other value is a 400 naming the field and the allowed set.' }
+        - { name: membership, in: query, required: false, schema: { type: string, enum: [direct, governed], default: direct }, description: 'Which projects to list. direct (the default) lists the policy''s direct assignments, or every in-scope project of the org on an applies_to all policy (archived ones included, projects deleted on the provider left out). governed also lists the projects reached through the policy''s portfolios (explicit members and group rule matches, minus the projects each portfolio excludes); total counts them too. Any other value is a 400 naming the field and the allowed set.' }
         - name: freshness
           in: query
           required: false
@@ -3279,8 +3293,8 @@ paths:
         - name: archived
           in: query
           required: false
-          schema: { type: boolean, default: false }
-          description: 'Defaults to false: archived rows are excluded, as in GET /projects. true opts them back in, independently of provider_deleted. Any value other than "true" or "false" is a 400.'
+          schema: { type: boolean, default: true }
+          description: 'The same archived toggle listProjects declares: omitted or true lists archived projects, false hides them, independently of provider_deleted. Any value other than "true" or "false" is a 400.'
         - name: provider_deleted
           in: query
           required: false
@@ -3312,7 +3326,9 @@ paths:
         - `{id}` must belong to the caller's own org (404 otherwise; unknown ids and ids belonging to a different org are indistinguishable).
         - `from`/`to` are calendar dates in the org calendar (`YYYY-MM-DD`, never a date-time). Both optional: `to` defaults to today, `from` to `to` minus 89 days. The range must not exceed 400 days and `from` must not be after `to` (400 otherwise).
         - Each `day` is the average per-policy score over every project whose last completed run at or before that day's end carries this policy, rounded half-up to one decimal; never a per-project breakdown. A day with no contributing project is absent from `items` (a gap), never a zero-value point.
+        - A project with a run analyzed while no policy applied to it is left out from that run until a later run carries a score again, on the branch its score is read from (the default branch once it has a run there), in the stored days and today's point; the days computed on request for a caller who cannot see every project do not apply this yet.
         - If the range includes today, one freshly computed point for today is appended; if that computation fails, the point is omitted and every stored day is still returned.
+        - A caller who cannot see every project is not served the stored days: each `day` is computed on request over the projects the caller can see today that the policy governs today, each read at its latest run before that day's end. Days older than the retention window are not served to that caller, and a past day can differ from the one shown to someone who sees every project when the projects the policy governs changed since that day. Such a trend that cannot be computed within 15 seconds answers 500.
         - `items` is ordered by `day` ascending; a gap is never backfilled or interpolated.
         - Days are the org's own calendar (its `timezone` setting), the same for every viewer; render `day` as a label, never through the browser clock. The response's `timezone` field names that calendar.
       security:
@@ -3340,21 +3356,24 @@ paths:
   /config/policies/{id}/control-breakdown:
     get:
       operationId: policyControlBreakdown
-      summary: Per-control-type pass/fail/not_evaluable counts for a policy, as of now
+      summary: Per-control-type project and finding counts for a policy, as of now
       description: |-
-        For each control type appearing in the policy, the summed finding-status counts (pass/fail/not_evaluable) across the current run of every org project whose latest run carries this policy. The counts are the statuses the CLI pushed, never a platform-side re-evaluation. Requires Member or above.
+        For each control type appearing in the policy, how many projects fail, pass or cannot be evaluated on it, and the finding-status counts behind them. The population is the set of projects the policy governs today (its direct assignments, its portfolios' members and group rules minus their exclusions, or every project of the org when it applies to all projects, narrowed by its scope filter); a project that left the policy no longer counts, even when its last run carried the policy. The population includes archived projects and leaves out projects deleted on the provider, whatever reaches them: the same projects the policy's governed projects list shows by default. Each governed project is read at its latest run (a default-branch run first, the run the policy's score and the project list read); that run counts only when it evaluated this policy. A governed project whose latest run did not evaluate the policy, or that has no run, is governed but not analyzed: it is in none of the counts. The statuses are the ones the CLI pushed, never a platform-side re-evaluation. Requires Member or above.
 
         - `{id}` must belong to the caller's own org (404 otherwise; unknown ids and ids belonging to a different org are indistinguishable).
+        - Per control type and project, one bucket: failing when the project has at least one fail finding for it, otherwise passing when it has at least one pass finding, otherwise not evaluable when it has at least one not_evaluable finding. `failing_project_count`, `passing_project_count` and `not_evaluable_project_count` count those projects.
+        - `pass_count`, `fail_count`, `not_evaluable_count` and `other_count` count findings, not projects, over the same projects.
+        - `governed_project_count` (on the response) is the size of the population, after the `portfolio_id` restriction when given. For each item, `governed_project_count` minus `project_count` is the number of governed projects not analyzed for that control type.
+        - `project_count` is the number of governed projects whose latest run evaluated the policy and carries at least one finding row for the control type. Always `failing_project_count + passing_project_count + not_evaluable_project_count <= project_count <= governed_project_count`; the first gap is the projects whose rows hold only findings of another status. A control type no counted project has a row for has no item.
         - Per-control rows exist only for pushes made since this feature became available: a project scored before then contributes nothing until its next push. A control type with no contributing rows does not appear in `items`.
-        - `project_count` is the number of distinct projects contributing to that control type's counts.
         - A control type the platform does not serve for its provider is omitted; an unknown control type (a newer CLI's control) appears with its counts.
         - `items` is ordered by `control_type` ascending.
-        - `portfolio_id` (optional) restricts the counts to projects that are both in that portfolio's current resolved project set and carry this policy in their current run. It must belong to the caller's own org (404 otherwise). Omitted, every org project whose current run carries the policy counts.
+        - `portfolio_id` (optional) restricts the counts to the projects that are both in that portfolio's current resolved project set and governed by the policy today. It must belong to the caller's own org (404 otherwise).
       security:
         - sessionCookie: []
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
-        - { name: portfolio_id, in: query, required: false, schema: { type: string, format: uuid }, description: 'Restricts the summed counts to this portfolio''s current resolved project set intersected with the policy''s current coverage. Must belong to the caller''s own org (404 otherwise).' }
+        - { name: portfolio_id, in: query, required: false, schema: { type: string, format: uuid }, description: 'Restricts the counts to this portfolio''s current resolved project set intersected with the projects the policy governs today. Must belong to the caller''s own org (404 otherwise).' }
       responses:
         '200':
           description: The policy's per-control-type breakdown, as of now.
@@ -3419,7 +3438,12 @@ paths:
       operationId: replacePolicyAssignments
       summary: Full-set replace of a policy's project and portfolio assignments
       description: |-
-        The request body is the complete desired assignment set for every project the caller can see, never a diff. A project the caller cannot see keeps its assignment as it was: leaving it out of the body does not remove it. Submitting the id of a project the caller cannot see is rejected (409), never silently accepted.
+        The request body is the complete desired assignment set, never a diff. The one rule: this call removes by omission exactly the direct assignments that the DEFAULT direct list, `GET /config/policies/{id}/projects?membership=direct` with no other parameter, returns to the caller. A client reads that default list to its last page and sends back what it returned, minus what it removes, plus what it adds; sent back unchanged, it changes nothing. On an `applies_to = all` policy that list holds every project in scope, and sending it back stores one direct assignment per project.
+        - The default list shows archived projects, so an archived project's assignment is kept when sent back and removed when left out, like any listed project.
+        - Assignments the default list does not show are kept whatever the body says: projects deleted on the provider, projects the policy's `scope_filter` hides, projects the caller cannot read, and an assignment made by someone else after the caller's read that the caller cannot see.
+        - The write cannot know how the list was read. A client that read it with a NARROWING parameter (`archived=false`, a `freshness`, `language` or last-activity filter, a search) and sends that result back removes the assignments the parameter hid. Opening parameters (`provider_deleted=true`) show more, but the extra projects stay kept whatever is sent.
+
+        Submitting the id of a project the caller cannot see is rejected (409) with the same body as an unknown id, never silently accepted; submitting a kept project's id keeps it too. What the list shows is judged with the scope filter stored when this replace runs: a client that changes the scope filter (`PUT /config/policies/{id}`) and the assignments in one save replaces the assignments first. `portfolio_ids` is not limited to what the caller can see: it is the policy's complete portfolio set, served whole in `PolicyDetail.assignments.portfolio_ids` and replaced whole.
 
         - Only the projects entering or leaving the policy's governed set are marked stale. A project this write assigns that the policy's `scope_filter` excludes is assigned but not staled. The caller never computes the diff itself.
         - Requires Maintainer.
@@ -3518,6 +3542,7 @@ paths:
         - `ids` is a repeated query parameter (`ids=<uuid>&ids=<uuid>...`), required, 1 to 100 entries. Zero, more than 100, or a malformed entry is a 400.
         - An unknown id, or an id belonging to a different org, is never an error: it yields its own entry in `items` with an empty inner `items` list.
         - `from`/`to` behave exactly like the single-portfolio read (calendar dates in the org calendar, both optional, default the last 90 days ending today, at most 400 days, `from` not after `to`); one resolved range is shared across every id (see ScoreHistoryBatch.from/to).
+        - A caller who cannot see every project is not served the stored days: each `day` is computed on request over the projects the caller can see today that are in the portfolio today, each read at its latest run before that day's end. Days older than the retention window are not served to that caller, and a past day can differ from the one shown to someone who sees every project when the portfolio's projects changed since that day. Such a trend that cannot be computed within 15 seconds answers 500.
         - An undocumented query parameter is a 400 naming it.
         - Days are the org's own calendar (its `timezone` setting), the same for every viewer; render `day` as a label, never through the browser clock. The response's `timezone` field names that calendar.
       security:
@@ -3555,7 +3580,7 @@ paths:
 
         - `{id}` must belong to the caller's own org (404 otherwise).
         - Requires Member level or above.
-        - `resolved_projects` only lists the projects the caller can currently see; a different caller with different project access may see a different list for the same portfolio, and its length may be smaller than `resolved_count` (which is itself the same, not-visibility-filtered value the list endpoint's `resolved_project_count` reports). See `GET /config/portfolios/{id}/projects` for the rest, keyset-paginated. `projects` and `rules` are not filtered or paginated this way (they describe the portfolio's own configuration, not a set of projects to read).
+        - `resolved_projects` only lists the projects the caller can currently see; a different caller with different project access may see a different list for the same portfolio, and its length may be smaller than `resolved_count` (the uncapped count of the same projects, the value the list endpoint's `resolved_project_count` reports). See `GET /config/portfolios/{id}/projects` for the rest, keyset-paginated. `projects` lists only the explicit members the caller can see (the members the caller cannot see are kept when the list is sent back to `PUT /config/portfolios/{id}/projects`); `rules` and `excluded_projects` are the portfolio's configuration and are not filtered. None of the three is paginated.
       security:
         - sessionCookie: []
       parameters:
@@ -3663,8 +3688,8 @@ paths:
         - name: archived
           in: query
           required: false
-          schema: { type: boolean, default: false }
-          description: 'Defaults to false: archived rows are excluded, as in GET /projects. true opts them back in, independently of provider_deleted. Any value other than "true" or "false" is a 400.'
+          schema: { type: boolean, default: true }
+          description: 'The same archived toggle listProjects declares: omitted or true lists archived projects, false hides them, independently of provider_deleted. Any value other than "true" or "false" is a 400.'
         - name: provider_deleted
           in: query
           required: false
@@ -3689,9 +3714,9 @@ paths:
       operationId: replacePortfolioProjects
       summary: Full-set replace of a portfolio's explicit projects
       description: |-
-        The request body is the complete desired explicit-project set for every project the caller can see, never a diff. A project the caller cannot see stays included as before: leaving it out of the body does not remove it. Submitting the id of a project the caller cannot see is rejected (409), never silently accepted.
+        The request body is the complete desired explicit-project set for every project the caller can see, never a diff. `PortfolioDetail.projects` lists exactly those projects, so it can be sent back as is. A project the caller cannot see stays included as before: leaving it out of the body does not remove it, including one added by someone else after the caller's read. Submitting the id of a project the caller cannot see is rejected (409) with the same body as an unknown id, never silently accepted.
 
-        - Only the projects entering or leaving the resolved set are marked stale; group-rule matches are unaffected by this call.
+        - Only the projects entering or leaving the resolved set are marked stale; group-rule matches are unaffected by this call. The projects the caller cannot see are kept unchanged: they are not marked stale and their issues are untouched.
         - Requires Maintainer.
       security:
         - sessionCookie: []
@@ -3727,8 +3752,9 @@ paths:
         - A newly added id is accepted only when a group rule of this portfolio currently matches it; a new id no rule reaches is a 400. An id already in the stored exclusion set is not re-checked and may stay even if no rule matches it any more; it excludes nothing and is removed by resubmitting the set without it, or by making the project an explicit member.
         - An id that is an explicit member is a 400 with its own distinct reason, stored or new: an explicit member is removed through `replacePortfolioProjects`, not excluded.
         - Adding an already-excluded project through `replacePortfolioProjects` drops its exclusion in the same transaction: an explicit member is never excluded.
-        - Only the projects entering or leaving the resolved set are marked stale. Excluding a project also closes the issues of any policy it thereby loses, reported on the `project.update` event as `issues_closed`.
+        - Only the projects entering or leaving the resolved set are marked stale. Excluding a project also hides its issues that no policy applying to it requires any more, reported on the `project.update` event as `issues_closed`.
         - Excluding a project does not free a licence slot: a slot is consumed by deployment (see `LicenceStatus`), never by portfolio membership.
+        - The exclusion set is not limited to what the caller can see: `PortfolioDetail.excluded_projects` serves every excluded id to every reader, so it can be sent back as is. An id left out of the body is re-included, whoever can see it.
       security:
         - sessionCookie: []
       parameters:
@@ -3756,9 +3782,10 @@ paths:
       operationId: replacePortfolioPolicies
       summary: Replace the set of policies assigned to a portfolio (full set)
       description: |-
-        The portfolio-side counterpart of the `portfolio_ids` half of `PUT /config/policies/{id}/assignments`. The body is the complete desired policy set: each policy newly present is assigned to the portfolio, each policy no longer present is unassigned, in one transaction. A project entering or leaving a policy's governed set is marked stale (a member the policy's scope filter excludes never moves); a project that loses a policy has that policy's issues closed, carried as `issues_closed`.
+        The portfolio-side counterpart of the `portfolio_ids` half of `PUT /config/policies/{id}/assignments`. The body is the complete desired policy set: each policy newly present is assigned to the portfolio, each policy no longer present is unassigned, in one transaction. A project entering or leaving a policy's governed set is marked stale (a member the policy's scope filter excludes never moves); a project that loses a policy has its issues that no policy applying to it requires any more hidden, carried as `issues_closed`.
 
         - `{id}` must belong to the caller's own org (404 otherwise); every policy id must too (404 "policy not found", whole request rolled back).
+        - The policy set is not limited to what the caller can see: `PortfolioDetail.policy_ids` serves it whole to every reader, so it can be sent back as is.
         - Requires Maintainer level and licence level 2.
       security:
         - sessionCookie: []
@@ -3791,8 +3818,9 @@ paths:
 
         - `{id}` must belong to the caller's own org (404 otherwise; unknown ids and ids belonging to a different org are indistinguishable).
         - `from`/`to` are calendar dates in the org calendar (`YYYY-MM-DD`, never a date-time). Both optional: `to` defaults to today, `from` to `to` minus 89 days. The range must not exceed 400 days and `from` must not be after `to` (400 otherwise).
-        - Each `day` is the average, across the portfolio's current projects (explicit projects plus group-rule matches, as resolved now, not as they stood on that day), of each project's score at that day (its last completed run at or before that day's end), rounded half-up to one decimal. A project with no run at or before that day, or whose run then was unscorable (degraded collection, every policy withholding its score, or nothing evaluated), contributes nothing and is never averaged in as a 0. A day where no project has data is absent from `items` (a gap), never a zero-value point. Past days reshape when the portfolio's resolved project set changes.
+        - Each `day` is the average, across the portfolio's current projects (explicit projects plus group-rule matches, as resolved now, not as they stood on that day), of each project's score at that day (its last completed run at or before that day's end), rounded half-up to one decimal. A project with no run at or before that day, or whose run then was unscorable (degraded collection, every policy withholding its score, or nothing evaluated), contributes nothing and is never averaged in as a 0. A project with a run analyzed while no policy applied to it contributes nothing either, from that run until a later run carries a score again, on the branch its score is read from (the default branch once it has a run there); runs recorded before the release that introduced this rule are never left out for that reason. A day where no project has data is absent from `items` (a gap), never a zero-value point. Past days reshape when the portfolio's resolved project set changes.
         - If the range includes today, one freshly computed point for today is appended, against the current resolved set; if that computation fails, the point is omitted and every stored day is still returned.
+        - A caller who cannot see every project is not served the stored days: each `day` is computed on request over the projects the caller can see today that are in the portfolio today, each read at its latest run before that day's end. Days older than the retention window are not served to that caller, and a past day can differ from the one shown to someone who sees every project when the portfolio's projects changed since that day. Such a trend that cannot be computed within 15 seconds answers 500.
         - `items` is ordered by `day` ascending; a gap is never backfilled or interpolated.
         - The current project set here spans every git instance of the org, unlike the `score_points` field of `GET /config/portfolios/{id}`, which is scoped to the caller's own login instance; in a multi-instance org the two can differ.
         - Days are the org's own calendar (its `timezone` setting), the same for every viewer; render `day` as a label, never through the browser clock. The response's `timezone` field names that calendar.
@@ -3830,6 +3858,7 @@ paths:
         - The request body is the complete desired rule set, never a diff.
         - Only the projects entering or leaving the resolved set are marked stale; explicit projects are unaffected by this call, and a project a surviving rule matches before and after the replace is never staled.
         - Duplicate `group_path` values collapse rather than causing an error.
+        - Rules are not limited to what the caller can see: `PortfolioDetail.rules` serves every rule to every reader, and this call replaces them all.
         - Requires Maintainer.
       security:
         - sessionCookie: []
@@ -4429,7 +4458,9 @@ paths:
 
         `scope_id` is required for `project`, `portfolio` and `policy` scope and must be omitted for `organization` scope (the org is implied by the session).
 
-        The score header rendered inside the PDF and CSV (`score_letter`, `score_points`) is the same live figure the score-history endpoints serve for a policy (its governed projects) or a portfolio, and the same org-wide average `GET /overview` serves for `organization` scope; it reads `unscored` when nothing has ever been scored. `score_points` in the header is rounded to an integer and can differ by up to 0.5 from the one-decimal value those endpoints return. In an org with several connected git instances the header may cover a different project set than the report's own sections.
+        The report's issue sections list the same issues `listIssues` answers: an issue that no policy applying to its project requires any more is hidden and left out.
+
+        The score header rendered inside the PDF and CSV (`score_letter`, `score_points`) is the same live figure the score-history endpoints serve for a policy (its governed projects) or a portfolio, and the same average `GET /overview` serves the caller for `organization` scope, all three computed over the projects the requester can see; it reads `unscored` when nothing has ever been scored. For every scope it leaves out a project that has had a run analyzed while no policy applied to it and no scored run since, as `GET /overview` and the policy's own score do. `score_points` in the header is rounded to an integer and can differ by up to 0.5 from the one-decimal value those endpoints return. In an org with several connected git instances the header may cover a different project set than the report's own sections.
 
         A generated export is downloadable for 7 days from creation; see `getReportExport` for the retention and download-access rule.
       security:
@@ -4500,7 +4531,7 @@ paths:
       operationId: getReportSchedule
       summary: The org's scheduled report configuration and delivery status (OrgAdmin)
       description: |-
-        Returns the org's scheduled report: its cron expression, recipient list, paused flag, who last saved it, and the outcome of its last run. An org that has never saved a schedule reads an inert default (`cron: ""`, `recipients: []`, `paused: true`, `last_run_status: ""`, `updated_by: ""`) rather than a `404`. In that case `next_run_at` is omitted from the body entirely, never present as `null`: check for the key's absence.
+        Returns the org's scheduled report: its cron expression, recipient list, paused flag, who last saved it, and the outcome of its last run. The scheduled organization report is computed over every project of the organization, whoever receives it. An org that has never saved a schedule reads an inert default (`cron: ""`, `recipients: []`, `paused: true`, `last_run_status: ""`, `updated_by: ""`) rather than a `404`. In that case `next_run_at` is omitted from the body entirely, never present as `null`: check for the key's absence.
 
         `timezone` is echoed from the org's settings (`GET /settings/org`): the IANA name the cron is interpreted against. `next_run_at` is computed from `cron` and `timezone` and may already be in the past, which signals an overdue schedule.
 
@@ -4627,7 +4658,7 @@ components:
       description: |-
         The nothing-evaluated marker. Optional and additive: absent means this push evaluated something.
 
-        A CLI that resolved zero policies from the platform, or whose every resolved policy tree failed to apply, pushes with this marker and the platform records the run as not evaluable: the run is stored and becomes the project's current, freshest run, it carries no policy result and no control result, no score is computed or displayed for it (the project keeps its last scored grade, flagged by `newest_run_unscorable`), and the gate answers `evaluated: false` with the reason echoed, so it never blocks.
+        A CLI that resolved zero policies from the platform, or whose every resolved policy tree failed to apply, pushes with this marker and the platform records the run as not evaluable: the run is stored and becomes the project's current, freshest run, it carries no policy result and no control result, no score is computed or displayed for it (the project keeps its last scored grade, flagged by `newest_run_unscorable`, unless no policy governs the project, in which case its displayed score is cleared to the never-scored shape), and the gate answers `evaluated: false` with the reason echoed, so it never blocks.
 
         The marker can only make the platform record less: it yields a run with no results, never creates, closes or scores anything, and is refused (422) when it rides a non-empty `results` array.
       properties:
@@ -4642,7 +4673,7 @@ components:
       type: object
       required: [policy, findings]
       properties:
-        policy: { type: string, description: 'Policy display name. [Plumber default] is report-only, never persisted. Kept alongside policy_id for display and for one contract version of backward tolerance.' }
+        policy: { type: string, description: 'Policy display name. Kept alongside policy_id for display and for one contract version of backward tolerance.' }
         policy_id:
           type: string
           format: uuid
@@ -4757,7 +4788,7 @@ components:
       required: [policy, score_letter, score_points, raw_points, score_withheld, score_profile]
       properties:
         policy: { type: string, description: 'The policy name as pushed.' }
-        policy_id: { type: string, format: uuid, description: 'Absent for the derived default policy.' }
+        policy_id: { type: string, format: uuid, description: 'Absent when the pushed policy name did not resolve to a policy of this organization (for example a run evaluated under the former built-in default policy).' }
         score_letter: { type: string, description: 'Grade A-E; empty when the score was withheld.' }
         score_points: { type: integer, description: 'Final points, the displayed score; 0 when withheld.' }
         raw_points: { type: integer, description: 'Signed raw points, history only.' }
@@ -4807,7 +4838,7 @@ components:
           description: 'False only for a push with no current-state tally (see PushAccepted.gate): out-of-order, a terminal-state skip, or a nothing-evaluated push (the run evaluated nothing, so the gate lets the pipeline through). True for a fresh push, an idempotent replay, and a re_check landing.'
         blocking:
           type: boolean
-          description: 'True when at least one block-mode effective policy has a live (non-dismissed) failing finding from this push. A project with no explicit policy assignment (the report-only [Plumber default] fallback) never blocks.'
+          description: 'True when at least one block-mode effective policy has a live (non-dismissed) failing finding from this push. A project that no policy governs never blocks.'
         policies:
           type: array
           items: { $ref: '#/components/schemas/GatePolicy' }
@@ -4839,8 +4870,8 @@ components:
         id:
           type: string
           format: uuid
-          description: 'The policy uuid, what the CLI keys pushed results on via policy_id. The derived [Plumber default] fallback carries the nil uuid (all zeros): it is not a real policy.'
-        name: { type: string, description: 'Policy identifier/display name. [Plumber default] is the derived, report-only fallback: never persisted, not deletable.' }
+          description: 'The policy uuid, what the CLI keys pushed results on via policy_id.'
+        name: { type: string, description: 'Policy identifier/display name.' }
         enforcement:
           type: string
           enum: [block, report]
@@ -4851,7 +4882,7 @@ components:
           description: 'The per-policy enforcement threshold, on the same scale as score points (final points). When set, a block-mode policy blocks when its per-policy final points, as the CLI pushed them, are below this value (letters derive from points); when unset (null or absent), the gate applies the any-fail rule. A report-mode policy never blocks regardless of this value. Since CLI v0.4.60 the CLI renders this value in its per-policy verdict line; the run''s exit code is the push response''s gate verdict, never a local threshold.'
         requirements:
           type: array
-          description: 'This policy''s own control tree: control groups, each with its controls and this policy''s own per-control configuration, ordered deterministically. Two policies may declare the same control_type, each with its own config: a runner evaluating this policy must read its entry here, never assume a control_type''s config is shared across policies. Empty when the policy has no stored requirements yet (always empty for the [Plumber default] fallback). Legacy key: byte-identical to control_groups below, kept while the CLI still decodes `requirements`.'
+          description: 'This policy''s own control tree: control groups, each with its controls and this policy''s own per-control configuration, ordered deterministically. Two policies may declare the same control_type, each with its own config: a runner evaluating this policy must read its entry here, never assume a control_type''s config is shared across policies. Empty when the policy has no stored requirements yet. Legacy key: byte-identical to control_groups below, kept while the CLI still decodes `requirements`.'
           items: { $ref: '#/components/schemas/PolicyControlGroup' }
         control_groups:
           type: array
@@ -4884,12 +4915,14 @@ components:
         project: { type: string, description: 'Resolved project path (matches the {project_path} route parameter).' }
         policies:
           type: array
-          description: 'Resolved policy set, never empty (falls back to [Plumber default], report-only). Each entry carries its own full control tree (Policy.requirements / Policy.control_groups).'
+          description: 'Resolved policy set: every policy that governs the project. Empty when none does; the runner then evaluates nothing. Each entry carries its own full control tree (Policy.requirements / Policy.control_groups).'
           items: { $ref: '#/components/schemas/Policy' }
         dismissed_issues:
           type: array
           description: |-
             The project's issues currently in status Dismissed, served so the CLI can match its own findings' identities against them and mark (never omit) a match as dismissed; see Finding.dismissed for the pushed side. Always present: a plain array, `[]` when the project has no dismissed issues.
+
+            It includes the dismissed issues that are hidden because no policy applying to the project requires them any more: a dismissal stays with its issue, so a finding the user dismissed is still marked as dismissed when a policy that requires it applies again.
 
             Capped at 1000 entries: a project with more dismissed issues is served only the newest 1000 by status-change time, with no truncation flag.
 
@@ -4943,7 +4976,7 @@ components:
                 project_details:
                   type: object
                   required: [default_branch, archived, path_with_namespace]
-                  description: 'Core project facts from the same project lookup that resolves ci_config_path. Present whenever that lookup succeeds (archived projects included); when it fails, "project_details" appears in degraded_fields. The eight merge-settings properties (merge_method through remove_source_branch_after_merge) are optional: always present on fresh collections, absent on older stored snapshots until the next refresh.'
+                  description: 'Core project facts from the same project lookup that resolves ci_config_path. Present whenever that lookup succeeds (archived projects included); when it fails, "project_details" appears in degraded_fields. The ten merge-settings properties (merge_method through only_allow_merge_if_all_discussions_are_resolved) are optional: always present on fresh collections, absent on older stored snapshots until the next refresh.'
                   properties:
                     default_branch: { type: string, description: 'The project''s default branch at collection time.' }
                     archived: { type: boolean, description: 'Whether the project is archived. An archived project still gets this section; its merged_yaml is then empty, without a degraded_fields entry.' }
@@ -4956,6 +4989,8 @@ components:
                     resolve_outdated_diff_discussions: { type: boolean, description: 'Optional: always present on fresh collections; absent on older stored snapshots until the next refresh.' }
                     printing_merge_request_link_enabled: { type: boolean, description: 'Optional: always present on fresh collections; absent on older stored snapshots until the next refresh.' }
                     remove_source_branch_after_merge: { type: boolean, description: 'Optional: always present on fresh collections; absent on older stored snapshots until the next refresh.' }
+                    only_allow_merge_if_pipeline_succeeds: { type: boolean, description: 'Optional: always present on fresh collections since 2026-12-03; absent on older stored snapshots until the next refresh.' }
+                    only_allow_merge_if_all_discussions_are_resolved: { type: boolean, description: 'Optional: always present on fresh collections since 2026-12-03; absent on older stored snapshots until the next refresh.' }
                 security_policy_project:
                   type: object
                   required: [known]
@@ -4964,6 +4999,39 @@ components:
                     known: { type: boolean }
                     id: { type: integer, description: 'Numeric project id of the linked security policy project; present only when known and non-zero.' }
                     full_path: { type: string, description: 'Its namespace/path; present only when known and linked.' }
+                members:
+                  type: object
+                  required: [owners, maintainers, developers, total]
+                  description: 'The project''s member counts per role: everyone with effective access (direct, inherited from ancestor groups, invited groups), each user once at their highest role. Access-token bots, memberships awaiting approval and blocked accounts are not counted; a deactivated account is. owners is the Owner role, maintainers the Maintainer role, developers the Developer role; total is every counted member at any role, Reporters and Guests included. Present when the count succeeded, zeros included. Absent, with "members" in degraded_fields, when the listing could not be read or the project has more than 2000 members. Counts only, never a member identity.'
+                  properties:
+                    owners: { type: integer, minimum: 0, description: 'Members with the Owner role.' }
+                    maintainers: { type: integer, minimum: 0, description: 'Members with the Maintainer role.' }
+                    developers: { type: integer, minimum: 0, description: 'Members with the Developer role.' }
+                    total: { type: integer, minimum: 0, description: 'Every counted member at any role, Reporters and Guests included.' }
+                tag_protection:
+                  type: object
+                  required: [tags, tags_truncated, protections]
+                  description: 'The project''s protected tags and tag names. tags lists existing tag names, most recently updated first, read up to 1000; tags_truncated is true when the project has more, so older tags were not listed. protections lists each protected tag, as an exact name or a wildcard pattern with * (name), with who may create matching tags (create_access_levels: role entries only, each an access_level number and its access_level_description; entries for a user, a group or a deploy key are left out). Present when both listings were read, empty lists included: a project with no protected tag is a real state. Absent, with "tag_protection" in degraded_fields, when either listing could not be read or the project has more than 1000 protected tags.'
+                  properties:
+                    tags: { type: array, items: { type: string }, description: 'Existing tag names, most recently updated first.' }
+                    tags_truncated: { type: boolean, description: 'True when the project has more tags than were listed.' }
+                    protections:
+                      type: array
+                      description: 'The protected tags, one entry each.'
+                      items:
+                        type: object
+                        required: [name, create_access_levels]
+                        properties:
+                          name: { type: string, description: 'The protected tag: an exact tag name or a pattern with the * wildcard.' }
+                          create_access_levels:
+                            type: array
+                            description: 'The roles allowed to create matching tags. Empty when no role entry is set.'
+                            items:
+                              type: object
+                              required: [access_level, access_level_description]
+                              properties:
+                                access_level: { type: integer, description: 'The role as a number (0 no one, 30 Developers, 40 Maintainers, 60 Admins).' }
+                                access_level_description: { type: string, description: 'The role as GitLab names it.' }
                 includes:
                   type: array
                   items: { type: object }
@@ -4987,8 +5055,8 @@ components:
                     digest_version: { type: string, nullable: true, description: 'The digest algorithm version paired with config_digest; absent together with it.' }
                 degraded_fields:
                   type: array
-                  items: { type: string, enum: [branch_protection, mr_approvals, variables, merged_yaml, project_details, raw_config, source_catalog, security_policy_project, includes_jobs] }
-                  description: 'Stable identifiers of every field whose fetch failed in this collection. A name here means "could not be fetched, treat as not_evaluable"; a field absent from the payload and from this list is genuinely empty (a control may fail against it). One identifier can cover several fetches (mr_approvals: rules + settings; variables: group + project + instance scopes); each appears at most once. An archived project or an INVALID user CI config does not add "merged_yaml" here: those are facts, not fetch failures. `raw_config`: the file was fetched but exceeded 1 MiB, or ci_config_path names a file outside the project that could not be read or that the platform does not read (anything but the instance''s central file). `source_catalog`: at least one component include''s catalog lookup failed (never when a lookup determined "not a catalog resource"). `security_policy_project`: the linkage read was not authoritative (known=false). `includes_jobs`: at least one include''s job attribution could not be established, or the derivation was capped or failed.'
+                  items: { type: string, enum: [branch_protection, mr_approvals, variables, merged_yaml, project_details, raw_config, source_catalog, security_policy_project, includes_jobs, members, tag_protection] }
+                  description: 'Stable identifiers of every field whose fetch failed in this collection. A name here means "could not be fetched, treat as not_evaluable"; a field absent from the payload and from this list is genuinely empty (a control may fail against it). One identifier can cover several fetches (mr_approvals: rules + settings; variables: group + project + instance scopes); each appears at most once. An archived project or an INVALID user CI config does not add "merged_yaml" here: those are facts, not fetch failures. `raw_config`: the file was fetched but exceeded 1 MiB, or ci_config_path names a file outside the project that could not be read or that the platform does not read (anything but the instance''s central file). `source_catalog`: at least one component include''s catalog lookup failed (never when a lookup determined "not a catalog resource"). `security_policy_project`: the linkage read was not authoritative (known=false). `members`: the member listing could not be read (access refused, a failure) or held more than 2000 members, so no counts are served. `tag_protection`: the protected tags or the tag names could not be read (access refused, a failure), or the project has more than 1000 protected tags, so the lane is not served. `includes_jobs`: at least one include''s job attribution could not be established, or the derivation was capped or failed.'
                 carried_fields:
                   type: object
                   additionalProperties: { type: string, format: date-time }
@@ -5062,7 +5130,7 @@ components:
         deployment_status: { $ref: '#/components/schemas/DeploymentStatus' }
         freshness:
           allOf: [ { $ref: '#/components/schemas/Freshness' } ]
-          description: 'The project''s freshness (see Freshness). Omitted when the write did not change it, in particular on a closure-only event (see issues_closed).'
+          description: 'The project''s freshness (see Freshness). Omitted when the write did not change it, in particular on an event that only reports hidden issues (see issues_closed).'
         score:
           allOf: [ { $ref: '#/components/schemas/Score' } ]
           description: 'Present only when it changed.'
@@ -5086,7 +5154,7 @@ components:
           description: 'Prior deployment_status/freshness/score for transition display.'
         issues_closed:
           type: integer
-          description: 'How many of this project''s issues this write closed (Fixed, system reason "policy removed") because a policy deletion or unassignment emptied their requiring-policies list. Present only when greater than zero. Such an event can arrive without freshness when the write closed issues on a project it did not stale; apply issues_closed whether or not freshness rides the event.'
+          description: 'How many of this project''s issues this write hid because no policy that applies to the project requires them any more (their status is unchanged; history reason "policy removed"). Present only when greater than zero. Such an event can arrive without freshness when the write hid issues on a project it did not stale; refresh the project''s issues whether or not freshness rides the event.'
     ReportExportEvent:
       type: object
       description: 'Payload of the `report.export` SSE event: a notification, not a delivery. Published once, when an on-demand export (createReportExport) reaches `ready` or `failed`. Carries only enough to know an export finished and to poll it, never the file, the filename, or the scope; the follow-up `getReportExport` is the only path that serves the report''s bytes. Delivered to the requesting user''s own session only. At most once, never guaranteed: a client that is not connected (or reconnecting) when it fires never receives it, and there is no replay. `getReportExport` remains the authoritative source of the outcome: a client that did not see this event, or is unsure, must still poll.'
@@ -5428,11 +5496,11 @@ components:
         project_limit: { type: integer, description: 'When licensed is true: the licence key''s own claimed project limit. When licensed is false: 10 (the free tier''s project limit).' }
         usage:
           $ref: '#/components/schemas/LicenceUsage'
-        over_limit: { type: boolean, description: 'True when usage.counted exceeds the project limit under the tier in effect (the free tier''s 10 while the installed key is expired), not necessarily project_limit above, which always reports the claimed value. Surfaced, never gated: ingest and the deployment of a hand-wired project are never refused; only the onboarding wizard refuses past the limit (422).' }
-        remaining: { type: integer, description: 'How many more projects can be onboarded before over_limit flips true, under the tier in effect (the free tier''s 10 while the installed key is expired), not necessarily project_limit above, which always reports the claimed value. 0 when already over_limit, never negative.' }
+        over_limit: { type: boolean, description: 'True when usage.counted exceeds the project limit under the tier in effect (the free tier''s 10 while the installed key is expired), not necessarily project_limit above, which always reports the claimed value. Surfaced, never gated: ingest and the deployment of a hand-wired project are never refused; only the onboarding wizard refuses past the limit (422). Like usage, organization-wide whatever the caller can see.' }
+        remaining: { type: integer, description: 'How many more projects can be onboarded before over_limit flips true, under the tier in effect (the free tier''s 10 while the installed key is expired), not necessarily project_limit above, which always reports the claimed value. 0 when already over_limit, never negative. Like usage, organization-wide whatever the caller can see.' }
     LicenceUsage:
       type: object
-      description: 'The counted-usage set LicenceStatus.usage carries: every project that counts against project_limit, regardless of which tier (paid or free) is actually in effect.'
+      description: 'The counted-usage set LicenceStatus.usage carries: every project that counts against project_limit, regardless of which tier (paid or free) is actually in effect. Counts every project of the organization whatever the caller can see: the licence is an organization fact, and the onboarding and policy gates compare it with the limit.'
       required: [counted, project_ids]
       properties:
         counted: { type: integer, description: 'Count of project_ids below: projects in deployment state `in progress`, `onboarded`, or `unboarding`, plus any project with a live onboarding attempt in status `pending` or `mr_opened` that has not yet flipped the project''s own deployment state; a project satisfying both counts once.' }
@@ -5526,8 +5594,8 @@ components:
         started_at: { type: string, format: date-time, description: 'While state is queued, when the run was requested (no work has started yet); once state becomes in_progress, the true work-start time.' }
         updated_at: { type: string, format: date-time }
         completed_at: { type: string, format: date-time, nullable: true, description: 'Null while state is queued or in_progress.' }
-        project_count: { type: integer }
-        group_count: { type: integer }
+        project_count: { type: integer, description: 'Projects the sync run listed. What the sync listed on the provider for the organization, whatever the caller can see.' }
+        group_count: { type: integer, description: 'Groups the sync run listed. What the sync listed on the provider for the organization, whatever the caller can see.' }
         error: { type: string, description: 'A short summary of why the run failed, present only when state is failed; never includes credentials or other secrets. Usually a provider failure. A run older than the longest a sync job may live is also reported failed rather than in_progress, since it cannot still be running.' }
         attempt:
           type: integer
@@ -5558,8 +5626,8 @@ components:
       description: 'The 202 body of recheckPolicy, recheckPortfolio and recheckOrg: how many projects were enqueued. Both counts cover only the projects the caller can see.'
       required: [triggered, skipped]
       properties:
-        triggered: { type: integer, description: 'Visible stale-family members (stale, no result received) that were enqueued.' }
-        skipped: { type: integer, description: 'Visible members not enqueued because they are already running or fresh. Excludes anything not visible to the caller.' }
+        triggered: { type: integer, description: 'Visible stale-family members (stale, no result received) that were enqueued. Never an archived project, never a project deleted on the provider.' }
+        skipped: { type: integer, description: 'Visible members not enqueued because they are already running or fresh, or archived or deleted on the provider (neither can run a pipeline). Excludes anything not visible to the caller.' }
     InventoryProject:
       type: object
       description: 'One entry in the visibility-filtered asset inventory (see listProjects).'
@@ -5593,7 +5661,7 @@ components:
           description: 'Why this project stopped appearing on the provider''s listing, as the daily sync recorded it when it set provider_deleted; see ProviderAbsenceReason. Present only alongside `provider_deleted: true`; omitted from the body (never a literal null) when the project is present on the provider or its absence was never diagnosed. Check for the key''s presence.'
         score_letter:
           type: string
-          description: 'Empty string when the project has never been scored, or (with newest_run_unscorable true) when its very first push had no scorable policy. Otherwise the project''s last scored state, which stays displayed while newest_run_unscorable is true; such a project is excluded from every as-of average, so this grade and a fleet average can disagree by construction.'
+          description: 'Empty string when the project has never been scored, or (with newest_run_unscorable true) when its very first push had no scorable policy or when its newest run evaluated nothing because no policy governs the project (policy_count 0). Otherwise the project''s last scored state, which stays displayed while newest_run_unscorable is true; such a project is excluded from every as-of average, so this grade and a fleet average can disagree by construction.'
         score_points: { type: integer }
         score_degraded: { type: boolean, description: 'True when the run owning the displayed score (score_letter/score_points) carried collection_degraded on push. Follows the same display ownership and ordering guard as score_letter/score_points: an out-of-order push never flips it. Aggregates (org, portfolio and policy scores, score histories) carry no such flag.' }
         score_profile:
@@ -5660,7 +5728,7 @@ components:
         policy_ids:
           type: array
           items: { type: string, format: uuid }
-          description: 'Every policy that governs this project: its direct assignments, every policy attached to a portfolio it resolves into (explicit membership and group rules), and every applies_to=all policy of the org whose scope it falls within, whatever its deployment status, unless it is archived or provider-deleted; each narrowed by that policy''s scope_filter, deduplicated, ordered by policy id. Exactly the set the policy_id filter selects on and the pipeline gate resolves. policy_count is this array''s length. Empty array allowed, never omitted.'
+          description: 'Every policy that governs this project: its direct assignments, every policy attached to a portfolio it resolves into (explicit membership and group rules), and every applies_to=all policy of the org whose scope it falls within, whatever its deployment status, archived or not, unless the project is deleted on the provider; each narrowed by that policy''s scope_filter, deduplicated, ordered by policy id. Exactly the set the policy_id filter selects on and the pipeline gate resolves. policy_count is this array''s length. Empty array allowed, never omitted.'
         portfolio_ids:
           type: array
           items: { type: string, format: uuid }
@@ -5823,7 +5891,7 @@ components:
       description: 'The coverage rollup over the projects the caller can see (see getOverview). Derived on read, never stored.'
       required: [projects_total, covered, uncovered, stale, outdated, adoption_percent, score_points, score_letter]
       properties:
-        projects_total: { type: integer, description: 'Visible, non-archived, non-provider-deleted projects.' }
+        projects_total: { type: integer, description: 'Visible projects, archived ones included; projects deleted on the provider are left out.' }
         covered: { type: integer }
         uncovered: { type: integer }
         stale: { type: integer }
@@ -5835,7 +5903,7 @@ components:
         score_points:
           type: number
           format: float
-          description: 'The org-wide average of the latest run points (final points) across every project in the org that has a run, rounded half-up to one decimal. Unlike the coverage counts above, this figure is org-wide across every instance and not filtered by the caller''s visibility. 0 when no project in the org has ever completed a scored run; read score_letter to tell unscored from a real 0. A project whose display-owning run is unscorable (a degraded collection, every policy result withholding its score, or nothing evaluated) counts in neither the numerator nor the denominator, so an org of five projects scored 90 and 50 with three unscorable reads 70, and an org whose every project is unscorable is unscored.'
+          description: 'The average of the latest run points (final points) across the projects the caller can see that have a run, rounded half-up to one decimal. Like the coverage counts above, it is computed over the projects the caller can see; a caller who sees every project gets the average across every instance of the org. 0 when no such project has ever completed a scored run; read score_letter to tell unscored from a real 0. A project whose display-owning run is unscorable (a degraded collection, every policy result withholding its score, or nothing evaluated) counts in neither the numerator nor the denominator, so an org of five projects scored 90 and 50 with three unscorable reads 70, and an org whose every project is unscorable is unscored. A project with a run analyzed while no policy applied to it is left out the same way, from that run until a later run carries a score again, on the branch its score is read from (the default branch once it has a run there); its own page shows its score as unknown meanwhile. Runs recorded before the release that introduced this rule are never left out for that reason.'
         score_letter:
           type: string
           description: 'Grade A-E, derived from score_points via the CLI''s published scoring letter bands (the same derivation as ScoreHistoryItem.score_letter, PortfolioDetail.score_letter and PolicySummary.score_letter). Empty string (with score_points 0) when the org is unscored, which includes an org whose every project''s display-owning run is unscorable; never a literal null.'
@@ -5894,17 +5962,17 @@ components:
         control_count: { type: integer, description: 'Total controls across all control groups.' }
         assigned_project_count:
           type: integer
-          description: 'Direct project assignments, not counting projects reached only via a portfolio (see PolicyDetail.assignments.portfolio_reach_count for that). Always present, never null.'
+          description: 'Direct project assignments the caller can see, not counting projects reached only via a portfolio (see PolicyDetail.assignments.portfolio_reach_count for that) nor projects deleted on the provider. Always present, never null.'
         assigned_portfolio_count:
           type: integer
-          description: 'Direct portfolio assignments. Always present, never null.'
+          description: 'Direct portfolio assignments. Always present, never null. Configuration of the policy, not filtered by what the caller can see.'
         governed_project_count:
           type: integer
-          description: 'The size of the policy''s governed set: direct assignments, portfolio reach and, under applies_to=all, every live in-scope project of the org; the same set the score and the Assessed projects count use. Not cut to the caller''s visibility; freshness_summary.total on the detail is the visibility-cut twin. A project reached only through a portfolio group rule on a second instance is not counted.'
+          description: 'The size of the policy''s governed set: direct assignments, portfolio reach and, under applies_to=all, every in-scope project of the org; archived projects included, projects deleted on the provider left out whatever reaches them; the same set the score and the Assessed projects count use. Counts only the projects the caller can see, like freshness_summary.total on the detail, the visibility-cut twin. A project reached only through a portfolio group rule on a second instance is not counted.'
         score_points:
           type: number
           format: float
-          description: 'The policy''s current score (final points), the same live compute as PortfolioDetail.score_points and the live-today point of GET /config/policies/{id}/score-history: the average restricted to the policy''s own governed set (the same population PolicyDetail.freshness_summary and the policy report''s Assessed projects use), never every project whose latest run happens to carry a result for this policy. 0 when the policy is unscored (no project of its governed set has ever completed a scored run under it); read score_letter to tell unscored from a real 0.'
+          description: 'The policy''s current score (final points), the same live compute as PortfolioDetail.score_points and the live-today point of GET /config/policies/{id}/score-history: the average restricted to the policy''s own governed set (the same population PolicyDetail.freshness_summary and the policy report''s Assessed projects use: archived projects included, projects deleted on the provider left out), never every project whose latest run happens to carry a result for this policy. 0 when the policy is unscored (no project of its governed set has ever completed a scored run under it); read score_letter to tell unscored from a real 0. A project with a run analyzed while no policy applied to it is left out from that run until a later run carries a score again, on the branch its score is read from (the default branch once it has a run there).'
         score_letter:
           type: string
           description: 'Grade A-E, derived from score_points via the CLI''s published scoring letter bands (the same derivation as ScoreHistoryItem.score_letter and PortfolioDetail.score_letter). Empty string when the policy is unscored (score_points is also 0 then, so this field is what distinguishes "unscored" from "scored at exactly 0"); never a literal null.'
@@ -5945,7 +6013,7 @@ components:
         applies_to:
           type: string
           enum: [assigned, all, all_onboarded]
-          description: 'What the policy governs. `assigned` (the default on create): its direct project assignments plus every project reached through its assigned portfolios. `all`: every live project of the org whatever its deployment status, archived and provider-deleted projects excluded, assigned or not (coverage, the stale and no-result counts and licence seats still count onboarded projects only). The scope filter narrows both. Assignment rows are kept and stay writable under `all`. `all_onboarded` is accepted on write as a deprecated alias for `all` for one release and is always served as `all`. On PUT this field is the one exception to full replace: absent or null keeps the stored value, present sets it. A change is a membership change: projects entering or leaving the governed set go stale, and a flip back to `assigned` closes the issues of every project that thereby loses the policy.'
+          description: 'What the policy governs. `assigned` (the default on create): its direct project assignments plus every project reached through its assigned portfolios. `all`: every project of the org whatever its deployment status, archived ones included and projects deleted on the provider excluded, assigned or not (coverage, the stale and no-result counts and licence seats still count onboarded projects only). The scope filter narrows both. Assignment rows are kept and stay writable under `all`. `all_onboarded` is accepted on write as a deprecated alias for `all` for one release and is always served as `all`. On PUT this field is the one exception to full replace: absent or null keeps the stored value, present sets it. A change is a membership change: projects entering or leaving the governed set go stale, and a flip back to `assigned` hides, on every project that thereby loses the policy, the issues that no policy applying to it requires any more.'
     PolicyScopeFilter:
       type: object
       description: |-
@@ -5988,14 +6056,14 @@ components:
       description: |-
         A freshness rollup, present on both PolicyDetail and PortfolioDetail with the same semantics. On PolicyDetail it covers the policy's governed set: its direct project assignments plus every project reached through its assigned portfolios (direct members and group rules), or, when applies_to is all, every project of the org within its scope filter whatever its deployment status; narrowed by its scope filter, the same population its governed projects page and report use. On PortfolioDetail it covers the portfolio's resolved members (the same set resolved_projects/resolved_count resolve).
 
-        (a) Every count is restricted to the projects the caller can see, as Overview is; archived and provider_deleted projects are excluded.
+        (a) Every count is restricted to the projects the caller can see, as Overview is; projects deleted on the provider are excluded, archived projects are counted like any other.
 
         (b) `stale` here is the freshness-only count of onboarded projects whose latest run has aged past the freshness window, distinct from `Overview.stale` on the same PortfolioDetail body (via `aggregate`), which is a coverage bucket that also folds in projects reporting no result received. The two numbers answer different questions.
 
         (c) `stale` and `no_result_received` count only onboarded projects: a never-onboarded project has no score to be stale or missing. `total` counts every scoped visible project regardless of onboarding, so `stale` + `no_result_received` does not sum to `total`.
       required: [total, stale, no_result_received]
       properties:
-        total: { type: integer, description: 'Every scoped, visible, non-archived, non-provider-deleted project, onboarded or not (see the schema description, point (c)).' }
+        total: { type: integer, description: 'Every scoped, visible project not deleted on the provider, archived ones included, onboarded or not (see the schema description, point (c)).' }
         stale: { type: integer, description: 'Onboarded projects whose latest run has aged past the freshness window (vocabulary: fresh/stale/running/no result received). Never includes a never-onboarded project. Distinct from Overview.stale; see the schema description, point (b).' }
         no_result_received: { type: integer, description: 'Onboarded projects that have never reported a run result. Never includes a never-onboarded project; see the schema description, point (c).' }
     PolicyDetail:
@@ -6278,13 +6346,13 @@ components:
       description: 'One entry of the listPolicyTemplates catalog: a fixed key, display name, swatch color, and content tree, the same shape a replacePolicyContent call accepts verbatim.'
       required: [key, name, color, content]
       properties:
-        key: { type: string, description: 'Stable catalog identifier: iso27001, secnumcloud, owasp, or blank. Not a database id: the catalog is built into the platform.' }
+        key: { type: string, description: 'Stable catalog identifier: iso27001, secnumcloud, owasp, plumber-default, or blank. Not a database id: the catalog is built into the platform.' }
         name: { type: string, description: 'Display name, e.g. "ISO27001 & ISO27002".' }
         color: { type: string, description: 'The swatch hex this template pre-fills createPolicy''s own color field with.' }
         content: { $ref: '#/components/schemas/PolicyContentRequest' }
     PolicyTemplateList:
       type: object
-      description: 'The listPolicyTemplates response envelope: always exactly the four fixed catalog entries, never paginated.'
+      description: 'The listPolicyTemplates response envelope: always exactly the five fixed catalog entries (iso27001, secnumcloud, owasp, plumber-default, blank, in that order), never paginated.'
       required: [items]
       properties:
         items:
@@ -6292,7 +6360,7 @@ components:
           items: { $ref: '#/components/schemas/PolicyTemplate' }
     PolicyAssignments:
       type: object
-      description: 'The full-replace body for replacePolicyAssignments: the complete desired project_id/portfolio_id sets, never a diff. Both directions of the diff (entering and leaving) are computed server-side over the projects the caller can see; a project the caller cannot see is not shown on read and keeps its existing assignment untouched through a write, whether or not the body mentions it. Not the read shape (see PolicyAssignmentsPreview, PolicyDetail.assignments): a read-modify-write round trip must not send the capped preview back as the desired set, or assignments past the cap would be dropped.'
+      description: 'The full-replace body for replacePolicyAssignments: the complete desired project_id/portfolio_id sets, never a diff. Both directions of the diff (entering and leaving) are computed server-side. Every project in the body that the caller can see is assigned, including a provider-deleted or scope-filter-excluded one, which is stored but then not shown by the default direct list. Leaving a project out removes its assignment exactly when the DEFAULT direct list (`GET /config/policies/{id}/projects?membership=direct`, no other parameter) shows it to the caller, archived projects included; every other direct assignment (a project the caller cannot see, a provider-deleted or scope-filter-excluded project) keeps its existing assignment, whatever the body says. A body built from a list read with a narrowing parameter (`archived=false`, a freshness, language or last-activity filter, a search) removes the assignments that parameter hid. Not the read shape (see PolicyAssignmentsPreview, PolicyDetail.assignments): a read-modify-write round trip must not send the capped preview back as the desired set, or assignments past the cap would be dropped.'
       required: [project_ids, portfolio_ids]
       properties:
         project_ids: { type: array, items: { type: string, format: uuid } }
@@ -6305,11 +6373,11 @@ components:
         project_ids:
           type: array
           items: { type: string, format: uuid }
-          description: 'First page of the policy''s direct assignments currently within its governed scope (a scope filter narrows this list), ordered by (project_path, id), capped at 100. Lists only the projects the caller can currently see, so a different caller may see a different list and its length may be smaller than assigned_project_count. Under applies_to = all this is every live in-scope project of the org, whatever its deployment status, archived and provider-deleted projects excluded. See assigned_project_count for the true total and GET /config/policies/{id}/projects (offset-paginated) for the rest; on an applies_to = all policy do not assume deep offset pages stay cheap.'
+          description: 'First page of the policy''s direct assignments currently within its governed scope (a scope filter narrows this list), ordered by (project_path, id), capped at 100. Lists only the projects the caller can currently see, so a different caller may see a different list and its length may be smaller than assigned_project_count. Under applies_to = all this is every in-scope project of the org, whatever its deployment status, archived ones included. A direct assignment to a project deleted on the provider is not listed. See assigned_project_count for the true total and GET /config/policies/{id}/projects (offset-paginated) for the rest; on an applies_to = all policy do not assume deep offset pages stay cheap.'
         assigned_project_count:
           type: integer
-          description: 'Total direct assignments currently within the policy''s governed scope (a scope filter narrows this count), not filtered by caller visibility (see project_ids for how the preview differs). Under applies_to = all this is every live in-scope project of the org, archived and provider-deleted projects excluded. Differs from PolicySummary.assigned_project_count when a scope filter is set: that list-row count is the raw assignment-row count, unaffected by scope, while this one is the governed subset (see PolicySummary.scope_filtered for the badge and PolicyDetail.unclassified_count for how much of the difference is missing data). Portfolio-derived reach is portfolio_reach_count, never folded in here.'
-        portfolio_ids: { type: array, items: { type: string, format: uuid }, description: 'Not filtered by caller visibility and not paginated: a portfolio is an organization-level configuration object, not an individual project, and this set stays small.' }
+          description: 'Total direct assignments currently within the policy''s governed scope (a scope filter narrows this count), counting only the projects the caller can see. Under applies_to = all this is every in-scope project of the org, archived ones included. A direct assignment to a project deleted on the provider is not counted. Differs from PolicySummary.assigned_project_count when a scope filter is set: that list-row count is the raw assignment-row count, unaffected by scope, while this one is the governed subset (see PolicySummary.scope_filtered for the badge and PolicyDetail.unclassified_count for how much of the difference is missing data). Portfolio-derived reach is portfolio_reach_count, never folded in here.'
+        portfolio_ids: { type: array, items: { type: string, format: uuid }, description: 'Configuration of the policy, not filtered by what the caller can see, and not paginated: a portfolio is an organization-level configuration object, not an individual project, and this set stays small.' }
         portfolio_reach_count:
           type: integer
           description: 'How many distinct projects this policy reaches through portfolio_ids'' current resolution (explicit members plus rule matches, deduplicated across portfolios), the same per-portfolio resolution getPortfolio''s resolved_count uses. Not deduplicated against project_ids/assigned_project_count: a project both directly assigned and portfolio-reachable counts in both numbers, since they answer different questions. 0 (never null) when the policy has no portfolio assignments.'
@@ -6339,7 +6407,7 @@ components:
         applies_to:
           type: string
           enum: [assigned, all, all_onboarded]
-          description: 'In the policy_id form, absent previews the policy''s saved applies_to and a value overrides it for the preview only, never saved; in the explicit-ids form, absent means assigned. With `all` the candidate set is every live project of the org, whatever its deployment status, archived and provider-deleted projects excluded, plus whatever policy_id/project_ids/portfolio_ids contribute. `all_onboarded` is accepted as a deprecated alias for one release and is always served as `all`.'
+          description: 'In the policy_id form, absent previews the policy''s saved applies_to and a value overrides it for the preview only, never saved; in the explicit-ids form, absent means assigned. With `all` the candidate set is every project of the org, whatever its deployment status, archived ones included and projects deleted on the provider excluded, plus whatever policy_id/project_ids/portfolio_ids contribute. `all_onboarded` is accepted as a deprecated alias for one release and is always served as `all`.'
         page: { type: integer, description: 'Minimum 1; values below 1 are clamped up to 1. Defaults to 1.' }
         per_page: { type: integer, description: 'Capped at 100; values above 100 are clamped down. Defaults to 20.' }
     PolicyScopePreviewResponse:
@@ -6350,21 +6418,22 @@ components:
         items:
           type: array
           items: { $ref: '#/components/schemas/PolicyScopePreviewItem' }
-          description: 'One page of the matched projects, limited to the projects the caller can see. The three counts below are org-level and not filtered by visibility, except that submitted project_ids the caller cannot see are dropped before resolution and are absent from the counts too.'
+          description: 'One page of the matched projects, limited to the projects the caller can see. The three counts below are counted over the same projects.'
         total: { type: integer, description: 'Always equal to matched_count; kept for shape consistency with the other paginated envelopes.' }
-        matched_count: { type: integer, description: 'Total projects in the candidate set (the policy''s, or the explicit ids'' direct-plus-portfolio union) that the filter matches.' }
-        excluded_count: { type: integer, description: 'Candidate set size minus matched_count. Under match_operator any, a candidate matching either condition kind is governed and counted in matched_count, not here. Excluded projects are either real value mismatches or unclassified (see unclassified_count).' }
-        unclassified_count: { type: integer, description: 'Of excluded_count, how many were excluded because a filter-referenced attribute was never collected rather than because of an actual mismatch; same semantics as PolicyDetail.unclassified_count.' }
+        matched_count: { type: integer, description: 'Total projects in the candidate set (the policy''s, or the explicit ids'' direct-plus-portfolio union) that the filter matches, counted over the projects the caller can see. Projects deleted on the provider are never counted or listed, whatever reaches them.' }
+        excluded_count: { type: integer, description: 'Candidate set size minus matched_count, counted over the projects the caller can see. Under match_operator any, a candidate matching either condition kind is governed and counted in matched_count, not here. Excluded projects are either real value mismatches or unclassified (see unclassified_count).' }
+        unclassified_count: { type: integer, description: 'Of excluded_count, how many were excluded because a filter-referenced attribute was never collected rather than because of an actual mismatch, counted over the projects the caller can see; same semantics as PolicyDetail.unclassified_count, and the same value once the previewed filter is saved on that policy.' }
         page: { type: integer }
         per_page: { type: integer }
     PolicyScopePreviewItem:
       type: object
       description: 'One row of PolicyScopePreviewResponse.items: minimal project identity.'
-      required: [id, project_path, name]
+      required: [id, project_path, name, archived]
       properties:
         id: { type: string, format: uuid }
         project_path: { type: string }
         name: { type: string, description: 'The project name as cached from the provider at sync (see InventoryProject.name); empty until the project''s next sync.' }
+        archived: { type: boolean, description: 'true when the project is archived on the provider.' }
     PortfolioSummary:
       type: object
       description: 'One row of the portfolios list: metadata and counts only, never the full projects/rules (see PortfolioDetail).'
@@ -6375,15 +6444,15 @@ components:
         color: { type: string }
         project_count:
           type: integer
-          description: 'Number of explicit projects only; see resolved_project_count for the union with rule matches.'
-        rule_count: { type: integer, description: 'Number of group path rules.' }
+          description: 'Number of explicit projects the caller can see, not counting projects deleted on the provider; see resolved_project_count for the union with rule matches. PortfolioDetail.projects still lists such a deleted member (send it back on save to keep it), so that list can be longer than this count.'
+        rule_count: { type: integer, description: 'Number of group path rules. Configuration of the portfolio, not filtered by what the caller can see.' }
         resolved_project_count:
           type: integer
-          description: 'Number of projects the portfolio resolves to: explicit projects plus every project matching a rule, deduplicated, minus excluded_projects. A project deleted on the provider is never counted; an archived project still counts.'
+          description: 'Number of projects the caller can see that the portfolio resolves to: explicit projects plus every project matching a rule, deduplicated, minus excluded_projects. A project deleted on the provider is never counted; an archived project still counts.'
         score_points:
           type: number
           format: float
-          description: 'The portfolio''s live score in points, computed the same way as PortfolioDetail.score_points over the projects the caller can see. 0 when the portfolio is unscored; see score_letter to tell that apart from a real 0. A project whose latest run has no scorable policy is excluded from the average, like a project with no run.'
+          description: 'The portfolio''s live score in points, computed the same way as PortfolioDetail.score_points over the projects the caller can see. 0 when the portfolio is unscored; see score_letter to tell that apart from a real 0. A project whose latest run has no scorable policy is excluded from the average, like a project with no run, and so is a project that has had a run analyzed while no policy applied to it and no scored run since (runs recorded before the release that introduced this rule excepted).'
         score_letter:
           type: string
           description: 'Grade A-E derived from score_points using the CLI''s published letter bands. Empty string (never null) when the portfolio is unscored; since score_points is 0 in that case too, this field is what distinguishes "unscored" from "scored at exactly 0".'
@@ -6462,7 +6531,7 @@ components:
         projects:
           type: array
           items: { type: string, format: uuid }
-          description: 'Explicit project ids only; resolved_projects also includes rule matches. Not capped.'
+          description: 'Explicit project ids the caller can see; resolved_projects also includes rule matches. Explicit members the caller cannot see are not listed and are kept when this list is sent back to PUT /config/portfolios/{id}/projects. A member deleted on its provider that the caller can still see is listed here but not in resolved_projects. Not capped.'
         rules:
           type: array
           items: { type: string }
@@ -6471,24 +6540,25 @@ components:
 
             - A path with a typo is accepted and simply matches nothing.
             - Rules track the path string, not the group's identity: if a group is renamed on the provider, the rule stops matching until it is updated to the new path.
+            - Configuration of the portfolio, not filtered by what the caller can see.
         excluded_projects:
           type: array
           items: { type: string, format: uuid }
-          description: 'Project ids excluded from this portfolio''s rule matches, written by replacePortfolioExcludedProjects. The resolved set is (projects plus rule matches) minus this list; resolved_projects and resolved_count already have it applied. Each id was matched by a rule when it was added and is not an explicit member; an id a rule no longer matches is kept as stored and excludes nothing. Not visibility-filtered, not paginated; always present, `[]` when nothing is excluded.'
+          description: 'Project ids excluded from this portfolio''s rule matches, written by replacePortfolioExcludedProjects. The resolved set is (projects plus rule matches) minus this list; resolved_projects and resolved_count already have it applied. Each id was matched by a rule when it was added and is not an explicit member; an id a rule no longer matches is kept as stored and excludes nothing. Configuration of the portfolio, not filtered by what the caller can see; not paginated; always present, `[]` when nothing is excluded.'
         resolved_projects:
           type: array
           items: { $ref: '#/components/schemas/ProjectRef' }
           description: 'First page of the resolved project preview: explicit projects plus every project matching a rule, minus excluded_projects and provider-deleted projects, computed at read time, ordered by (project_path, id), capped at 100. Only lists projects the caller can see, so it may be shorter than resolved_count. See GET /config/portfolios/{id}/projects for the rest, keyset-paginated.'
         resolved_count:
           type: integer
-          description: 'Total projects the portfolio resolves to (explicit projects plus rule matches, deduplicated, minus excluded_projects and provider-deleted projects), not filtered by caller visibility; the same value as PortfolioSummary.resolved_project_count.'
+          description: 'Total projects the portfolio resolves to (explicit projects plus rule matches, deduplicated, minus excluded_projects and provider-deleted projects), counting only the projects the caller can see; the same value as PortfolioSummary.resolved_project_count.'
         aggregate:
           $ref: '#/components/schemas/Overview'
           description: 'The coverage rollup over this portfolio''s resolved project set, limited to the projects the caller can see, computed like GET /overview. A portfolio with no current projects answers every count 0 and adoption_percent 0, not an error.'
         score_points:
           type: number
           format: float
-          description: 'The portfolio''s live score: the average of every current project''s latest score, rounded half-up to one decimal, over the projects the caller can see. 0 when the portfolio is unscored; see score_letter to tell that apart from a real 0. A project whose latest run has no scorable policy (degraded collection, every policy score withheld, or nothing evaluated) is excluded from the average, like a project with no run. In an org with several git instances this value covers the caller''s instance only, so it can differ from the live point of GET /config/portfolios/{id}/score-history.'
+          description: 'The portfolio''s live score: the average of every current project''s latest score, rounded half-up to one decimal, over the projects the caller can see. 0 when the portfolio is unscored; see score_letter to tell that apart from a real 0. A project whose latest run has no scorable policy (degraded collection, every policy score withheld, or nothing evaluated) is excluded from the average, like a project with no run, and so is a project that has had a run analyzed while no policy applied to it and no scored run since, as its own page shows its score as unknown (runs recorded before the release that introduced this rule excepted). In an org with several git instances this value covers the caller''s instance only, so it can differ from the live point of GET /config/portfolios/{id}/score-history.'
         score_letter:
           type: string
           description: 'Grade A-E derived from score_points using the CLI''s published letter bands. Empty string (never null) when the portfolio is unscored: no current project has a scorable run. Since score_points is 0 in that case too, this field is what distinguishes "unscored" from "scored at exactly 0".'
@@ -6502,10 +6572,10 @@ components:
         policy_ids:
           type: array
           items: { type: string, format: uuid }
-          description: 'The policies assigned to this portfolio, ordered by policy id: the value replacePortfolioPolicies writes and createPortfolio''s policy_ids seeds. Not visibility-filtered.'
+          description: 'The policies assigned to this portfolio, ordered by policy id: the value replacePortfolioPolicies writes and createPortfolio''s policy_ids seeds. Configuration of the portfolio, not filtered by what the caller can see.'
     PortfolioPolicyScore:
       type: object
-      description: 'One entry of PortfolioDetail.breakdown: one policy''s score across the portfolio''s current projects that carry it.'
+      description: 'One entry of PortfolioDetail.breakdown: one policy''s score computed over the portfolio''s projects this policy governs today, each read at its latest run; a project whose latest run did not evaluate the policy is not counted. A project with a run analyzed while no policy applied to it is left out from that run until a later run carries a score again, on the branch its score is read from (the default branch once it has a run there).'
       required: [policy_id, name, color, score_points, score_letter, project_count]
       properties:
         policy_id: { type: string, format: uuid }
@@ -6514,31 +6584,37 @@ components:
         score_points:
           type: number
           format: float
-          description: 'Average of this policy''s latest points per project, over the projects in breakdown''s scope, rounded half-up to one decimal.'
+          description: 'Average of this policy''s points per project, over the projects counted by project_count, rounded half-up to one decimal.'
         score_letter: { type: string, description: 'Grade A-E derived from score_points using the CLI''s published letter bands. Never empty here: a policy only appears in breakdown when at least one project''s run carries it.' }
-        project_count: { type: integer, description: 'Number of current projects in breakdown''s scope whose latest run carries this policy: the denominator of score_points.' }
+        project_count: { type: integer, description: 'Number of the portfolio''s projects the caller can see that the policy governs today and whose latest run evaluated the policy and carries a score for it: the denominator of score_points.' }
     ControlBreakdownEntry:
       type: object
-      description: 'One entry of PolicyControlBreakdown.items: one control type''s finding-status counts, summed across the policy''s latest runs as pushed by the CLI.'
-      required: [control_type, pass_count, fail_count, not_evaluable_count, other_count, project_count]
+      description: 'One entry of PolicyControlBreakdown.items: one control type''s counts over the projects the policy governs today that the caller can see and whose latest run evaluated the policy. The *_project_count fields count projects; pass_count, fail_count, not_evaluable_count and other_count count findings. failing_project_count + passing_project_count + not_evaluable_project_count <= project_count <= the response''s governed_project_count. A project with a run analyzed while no policy applied to it counts in governed_project_count only, in no other count, from that run until a later run carries a score again, on the branch its score is read from (the default branch once it has a run there).'
+      required: [control_type, pass_count, fail_count, not_evaluable_count, other_count, project_count, failing_project_count, passing_project_count, not_evaluable_project_count]
       properties:
         control_type: { type: string }
         pass_count:
           type: integer
-          description: 'Number of pass findings for this control type, summed over every contributing project''s latest run, as pushed by the CLI.'
-        fail_count: { type: integer, description: 'Number of fail findings for this control type, summed the same way as pass_count.' }
-        not_evaluable_count: { type: integer, description: 'Number of not_evaluable findings for this control type, summed the same way as pass_count; a degraded control reported by the CLI.' }
+          description: 'Number of pass findings (not projects) for this control type, summed over the counted projects'' runs, as pushed by the CLI.'
+        fail_count: { type: integer, description: 'Number of fail findings (not projects) for this control type, summed the same way as pass_count. failing_project_count is the number of projects.' }
+        not_evaluable_count: { type: integer, description: 'Number of not_evaluable findings (not projects) for this control type, summed the same way as pass_count; a degraded control reported by the CLI.' }
         other_count:
           type: integer
-          description: 'Number of findings for this control type whose status is outside pass/fail/not_evaluable, summed the same way as pass_count; an unknown status is counted, never rejected. Runs pushed before this field existed read 0.'
+          description: 'Number of findings (not projects) for this control type whose status is outside pass/fail/not_evaluable, summed the same way as pass_count; an unknown status is counted, never rejected. Runs pushed before this field existed read 0.'
         project_count:
           type: integer
-          description: 'Number of distinct projects whose latest run contributed at least one finding for this control type.'
+          description: 'Number of projects the policy governs today that the caller can see whose latest run evaluated the policy and carries at least one finding row for this control type. The response''s governed_project_count minus this number is the number of governed projects not analyzed for this control type.'
+        failing_project_count: { type: integer, description: 'Number of projects, among the projects the policy governs today that the caller can see, whose latest run evaluated this policy and has at least one failing finding for this control type.' }
+        passing_project_count: { type: integer, description: 'Number of projects, among the projects the policy governs today that the caller can see, whose latest run evaluated this policy and has passing findings and no failing finding for this control type.' }
+        not_evaluable_project_count: { type: integer, description: 'Number of projects, among the projects the policy governs today that the caller can see, whose latest run evaluated this policy and has only not-evaluable findings for this control type (no pass, no fail).' }
     PolicyControlBreakdown:
       type: object
-      description: 'The policyControlBreakdown response: one entry per control type seen across the policy''s latest runs, ordered by control_type ascending. Not paginated.'
-      required: [items]
+      description: 'The policyControlBreakdown response: governed_project_count, the number of projects the counts are computed over, and one entry per control type that has a row in the latest run of at least one of those projects (counted only when that run evaluated the policy), ordered by control_type ascending. Not paginated.'
+      required: [items, governed_project_count]
       properties:
+        governed_project_count:
+          type: integer
+          description: 'Number of projects the policy governs today that the caller can see (restricted to the portfolio''s current projects when portfolio_id is given), whether or not they have been analyzed; archived projects included, projects deleted on the provider left out. A project counted here and not in an item''s project_count is governed but not analyzed for that control type.'
         items:
           type: array
           items: { $ref: '#/components/schemas/ControlBreakdownEntry' }
@@ -6573,34 +6649,36 @@ components:
           type: array
           items: { $ref: '#/components/schemas/ProjectRef' }
           description: 'Only the projects the caller can see, as in getPortfolio''s resolved_projects preview, so a page may hold fewer than per_page items even when more pages remain.'
-        total: { type: integer, description: 'Total rows in the resolved set across every page, not filtered by caller visibility; the same value as PortfolioDetail.resolved_count and PortfolioSummary.resolved_project_count.' }
+        total: { type: integer, description: 'Total rows in the resolved set across every page, counting only the projects the caller can see; the same value as PortfolioDetail.resolved_count and PortfolioSummary.resolved_project_count.' }
         next_cursor:
           type: string
           nullable: true
           description: 'Opaque cursor for the next page''s `after` parameter; null when this is the last page.'
     PolicyProjectsPage:
       type: object
-      description: 'The listPolicyProjects response envelope: one offset-paginated page of the projects the policy directly covers, with per-policy score and issue numbers per row. Direct coverage is the explicit assignments or, when applies_to is all, every live project of the org within the scope filter, whatever its deployment status; archived and provider-deleted projects are excluded. Deep offset pages may be slow on an applies_to all policy.'
+      description: 'The listPolicyProjects response envelope: one offset-paginated page of the projects the policy directly covers, with per-policy score and issue numbers per row. Direct coverage is the explicit assignments or, when applies_to is all, every project of the org within the scope filter, whatever its deployment status, archived ones included and projects deleted on the provider excluded (a deleted project with a direct assignment is listed only with provider_deleted=true). Deep offset pages may be slow on an applies_to all policy. With membership=governed the page holds the policy''s governed set instead: its direct assignments and the projects reached through its portfolios.'
       required: [items, total, page, per_page]
       properties:
         items:
           type: array
           items: { $ref: '#/components/schemas/PolicyProjectEntry' }
-          description: 'Only the projects the caller can see, as in getPolicy''s assignments preview, so a page may hold fewer than per_page items even when more pages remain.'
+          description: 'Only the projects the caller can see, as in getPolicy''s assignments preview.'
         total:
           type: integer
-          description: 'Total projects the policy directly covers within its scope filter, across every page, not filtered by caller visibility; the same value as PolicyDetail.assignments.assigned_project_count. Differs from PolicySummary.assigned_project_count when a scope filter is set.'
+          description: 'By default, total projects the policy directly covers within its scope filter, across every page, counting only the projects the caller can see; the same value as PolicyDetail.assignments.assigned_project_count. Differs from PolicySummary.assigned_project_count when a scope filter is set. With membership=governed it also counts the projects reached through the policy''s portfolios, still only those the caller can see, so it can be larger than assigned_project_count.'
         page: { type: integer }
         per_page: { type: integer }
     PolicyProjectEntry:
       type: object
       description: 'One row of PolicyProjectsPage.items: a project the policy covers, with this policy''s own per-project score and open issue count.'
-      required: [id, path, name, name_with_namespace, policy_score_points, policy_score_letter, policy_score_withheld, open_issue_count]
+      required: [id, path, name, name_with_namespace, archived, provider_deleted, policy_score_points, policy_score_letter, policy_score_withheld, open_issue_count]
       properties:
         id: { type: string, format: uuid }
         path: { type: string }
         name: { type: string, description: 'The project name as cached from the provider at sync (see InventoryProject.name); empty until the project''s next sync.' }
         name_with_namespace: { type: string, description: 'The project name with its namespace as cached from the provider at sync (see InventoryProject.name_with_namespace); empty until the project''s next sync.' }
+        archived: { type: boolean, description: 'true when the project is archived on the provider.' }
+        provider_deleted: { type: boolean, description: 'true when the project was deleted on the provider (listed only with provider_deleted=true).' }
         policy_score_points:
           type: integer
           description: 'This policy''s own points on the project''s latest run, not the project''s global score (InventoryProject.score_points, averaged across all its policies). 0 when the project has no result for this policy yet.'
@@ -6857,7 +6935,7 @@ components:
       enum: [user, plumber]
     IssueHistoryActor:
       type: object
-      description: 'The actor of an IssueDetail.history entry, always present. kind is plumber for every automatic action: a detection, a closure, a reopen on redetection, a policy-removal closure, a fix triggered by the platform, and a fix whose triggering user was since deleted.'
+      description: 'The actor of an IssueDetail.history entry, always present. kind is plumber for every automatic action: a detection, a closure, a reopen on redetection, a policy removal or return (and the closures earlier releases made when a policy was removed), a fix triggered by the platform, and a fix whose triggering user was since deleted.'
       required: [kind]
       properties:
         kind: { $ref: '#/components/schemas/IssueHistoryActorKind' }
@@ -6884,8 +6962,10 @@ components:
           description: 'Present when kind is status, except on the issue''s very first entry (no prior status). Absent for a fix entry.'
         to_status:
           allOf: [{ $ref: '#/components/schemas/IssueStatus' }]
-          description: 'Present when kind is status: the status after the move (equal to from_status for a comment-only entry). Absent for a fix entry.'
-        reason: { type: string, description: 'Present when kind is status: one of detected, no_longer_detected, policy_removed, reopened_by_detection, manual, redetected_while_dismissed. Absent for a fix entry.' }
+          description: 'Present when kind is status: the status after the move (equal to from_status for a comment-only entry, and for a policy_removed or policy_restored entry that did not move the status). Absent for a fix entry.'
+        reason:
+          type: string
+          description: 'Present when kind is status: one of detected, no_longer_detected, policy_removed, reopened_by_detection, manual, redetected_while_dismissed, policy_restored. Absent for a fix entry. policy_removed: no policy that applies to the project requires the issue any more, so it was hidden, its status unchanged (on entries written by earlier releases, the issue was closed as Fixed instead). policy_restored: a policy that applies to the project detected the issue again, so it is visible again; its status then follows the usual rules.'
         comment: { type: string, description: 'The comment a manual move or a comment-only entry carried. Absent when the entry carries none (an automatic move never does), never an empty string.' }
         fix_id: { type: string, format: uuid, description: 'Present when kind is fix: the fix id, the same id FixHistoryEntry.id carries. Both entries of a terminal fix carry this one id.' }
         fix_status:
@@ -7033,6 +7113,9 @@ components:
         updated_at: { type: string, format: date-time }
         mr_iid: { type: integer, nullable: true, description: 'The opened merge request''s project-scoped iid; null unless status is mr_opened or merged.' }
         mr_url: { type: string, description: 'The opened merge request''s web URL; empty string unless status is mr_opened or merged.' }
+        note:
+          type: string
+          description: 'A sentence the fixer recorded about what it did beyond the fix itself, for example that a branch protection was deleted and recreated. Absent when the fixer recorded nothing.'
     FixHistoryList:
       type: object
       description: 'The listFixHistory response envelope: one page of FixHistoryEntry rows plus pagination metadata, same shape as IssueList.'
@@ -7132,18 +7215,20 @@ components:
 
         - `ci_config_external`: the project's CI configuration path names an external location other than this instance's central file, or any external location on an instance using the CI file method.
         - `external_ci_config_not_ready`: the instance integrates through an external CI configuration and its central file is not ready: never checked, unreadable, or missing the component.
-      enum: [not_found, not_onboardable, no_component, already_pending, provider_unsupported, policy_not_found, policy_import_failed, ci_disabled, ci_config_external, external_ci_config_not_ready]
+        - `archived`: the project is archived on its provider, which makes it read-only, so Plumber cannot be deployed to it; unarchive it first. It uses no licence seat: the licence check of the request does not count it.
+      enum: [not_found, not_onboardable, no_component, already_pending, provider_unsupported, policy_not_found, policy_import_failed, ci_disabled, ci_config_external, external_ci_config_not_ready, archived]
     OnboardWarningReason:
       type: string
       description: |-
-        Non-blocking warnings computed for an accepted onboarding item; further values may be added, so treat an unknown value as informational. OnboardAccepted.warnings is computed by the onboard request itself and carries `no_shared_runners` and `plumber_yaml_controls_skipped` only; InventoryPendingOnboarding.warnings is recorded later by the onboarding and carries `stage_input_undeclared` and `no_plumber_job`. `in_repo_ci_ignored` and `first_run_not_started` are recorded on the onboarding attempt by the external CI configuration method; no field of this API serves them yet.
+        Non-blocking warnings computed for an accepted onboarding item; further values may be added, so treat an unknown value as informational. OnboardAccepted.warnings is computed by the onboard request itself and carries `no_shared_runners` and `plumber_yaml_controls_skipped` only; InventoryPendingOnboarding.warnings is recorded later by the onboarding and can carry `stage_input_undeclared`, `no_plumber_job` and `ci_enabled_by_deploy`. `in_repo_ci_ignored` and `first_run_not_started` are recorded on the onboarding attempt by the external CI configuration method; no field of this API serves them yet.
 
         - `plumber_yaml_controls_skipped`: the `.plumber.yaml` import left at least one control out because its configuration does not match the schema the platform serves; the policy was still created or matched from the rest of the file, and `dropped_controls` on the same item names each skipped control and its violations.
         - `stage_input_undeclared`: no `stage` input was written into the component include, either because the component version declares no such input or because the project's own CI configuration could not be read (too large, or not valid YAML). The merge request was still opened and says which case it is; the component runs at its own default stage, before the project's own stages.
         - `no_plumber_job`: the provider's merged CI for the file this onboarding wrote carries no job named exactly `plumber`, so the platform's re-check and pipeline signal cannot find it and the project analyses only when its pipeline runs on its own. The merge request was still opened.
         - `in_repo_ci_ignored`: the project has its own CI file; while its CI configuration path points at the central file, GitLab ignores that file.
         - `first_run_not_started`: the setting was written but the first pipeline could not be started; the next push, or a later re-check once a run exists, starts it.
-      enum: [no_shared_runners, plumber_yaml_controls_skipped, stage_input_undeclared, no_plumber_job, in_repo_ci_ignored, first_run_not_started]
+        - `ci_enabled_by_deploy`: the project's own CI/CD was disabled and the deploy enabled it (`enable_ci` was set on the request) before writing the Plumber configuration.
+      enum: [no_shared_runners, plumber_yaml_controls_skipped, stage_input_undeclared, no_plumber_job, in_repo_ci_ignored, first_run_not_started, ci_enabled_by_deploy]
     OnboardRequest:
       type: object
       description: 'Body of onboardProjects: a batch of projects to start onboarding, plus the complete directly-assigned policy set to apply to each of them.'
@@ -7156,11 +7241,14 @@ components:
         policy_ids:
           type: array
           items: { type: string, format: uuid }
-          description: 'The complete directly-assigned policy set for every project in the batch, never a diff. The key is required (absent is a 400 naming the field), but an empty array is legal: the project is then governed by the policies it inherits through its portfolios or, failing that, by the report-only "[Plumber default]" policy. At most 100 entries; 400 otherwise, before any item is processed.'
+          description: 'The complete directly-assigned policy set for every project in the batch, never a diff. The key is required (absent is a 400 naming the field), but an empty array is legal: the project is then governed by the policies it inherits through its portfolios and by the policies that apply to all projects. If none does, the project is not analyzed and shows no score until a policy governs it. At most 100 entries; 400 otherwise, before any item is processed.'
         use_project_policy_ids:
           type: array
           items: { type: string, format: uuid }
           description: 'The subset of project_ids for which the .plumber.yaml policy offer, if any, is re-derived and applied: on a match the existing policy joins the item''s assigned set, otherwise a new "Custom - {project_path}" policy is created. Entries outside project_ids have no effect; empty or absent means no item uses the offer. At most 100 entries; 400 otherwise, before any item is processed.'
+        enable_ci:
+          type: boolean
+          description: 'When true, a GitLab project whose own CI/CD is disabled is accepted instead of refused with ci_disabled: the onboarding enables CI/CD on the project through the API with the deploying user''s rights, then continues. A refusal by GitLab fails that project''s onboarding with a diagnostic naming the Maintainer role and the group setting. Has no effect for a provider that has no such setting. Absent or false keeps the current behaviour.'
     OnboardAccepted:
       type: object
       description: 'One accepted item of an onboardProjects result: the onboarding attempt started for it.'
@@ -7231,8 +7319,11 @@ components:
           items: { $ref: '#/components/schemas/OnboardMergeFailure' }
     UnboardRejectionReason:
       type: string
-      description: 'The closed vocabulary of unboardProjects per-item rejection reasons.'
-      enum: [not_found, not_unboardable, already_pending, in_flight, provider_unsupported, ci_config_path_changed]
+      description: |-
+        The closed vocabulary of unboardProjects per-item rejection reasons.
+
+        - `archived`: the project is archived on its provider (read-only) and its integration is removed through a merge request, which the provider refuses on an archived project; unarchive it first. A project integrated through its CI configuration path is not refused for this reason.
+      enum: [not_found, not_unboardable, already_pending, in_flight, provider_unsupported, ci_config_path_changed, archived]
     UnboardRequest:
       type: object
       description: 'Body of unboardProjects: a batch of onboarded projects to start removing Plumber from.'
