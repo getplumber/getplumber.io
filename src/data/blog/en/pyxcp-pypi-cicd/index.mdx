@@ -1,0 +1,237 @@
+---
+title: "A push to master: pyxcp 0.31.1 shipped malware to PyPI"
+description: "pyxcp 0.31.1 went to PyPI through the project's own release workflow, minutes after five unsigned commits were pushed to master. How to check your machines and pipelines, and how to stop a push from shipping your own release."
+draft: false
+authors:
+  - plumber
+pubDate: 2026-12-11
+heroImage: ./heroImage.png
+categories:
+  - "News"
+  - "CI/CD"
+  - "Security"
+  - "Supply Chain"
+  - "GitHub Actions"
+  - "GitLab"
+---
+
+On December 9, 2026, at 00:39 UTC, `pyxcp` `0.31.1` went up on PyPI with code that downloads and starts a second program when the package is imported. The project's own GitHub Actions workflow built and published it, through trusted publishing, about twelve minutes after the last of five unsigned commits was pushed straight to `master`.
+
+`pyxcp` implements ASAM XCP in Python, the protocol automotive engineers use to measure and calibrate vehicle control units ([Endor Labs](https://www.endorlabs.com/learn/pyxcp-0-31-1-a-hijacked-maintainer-account-turned-a-signed-pypi-release-into-an-import-time-dropper)). It had 17,664 PyPI downloads in the last week. A pipeline or a test machine that ran `pip install pyxcp` with no version on December 9 picked up the bad release. Nobody had to approve it: the pipeline was the door.
+
+## What happened
+
+![The pyxcp 0.31.1 attack path, step by step: throwaway branches that printed secrets, five unsigned commits pushed to master, the project's release workflow and PyPI upstream, then the five steps on your side, from an unpinned pip install to a second program started at import](./attack-path.svg)
+
+**Before the release**
+
+- December 2 and December 8: short-lived branches named `fix/deps-audit-<8 characters>` appear in `pyxcp` and other repositories of the same maintainer account, run a workflow that prints the repository's secrets to the job log, and are deleted. Per [Endor Labs](https://www.endorlabs.com/learn/pyxcp-0-31-1-a-hijacked-maintainer-account-turned-a-signed-pypi-release-into-an-import-time-dropper), the names printed include `PYPI_PASSWORD` and `PYPI_USER_NAME` for `pyxcp`. The account's public events show the December 8 branches created and deleted within a minute, around 13:35 UTC.
+
+**The release**
+
+- December 8, 23:48 UTC, to December 9, 00:27 UTC: five commits from the maintainer account `christoph2` land on `master`, the first one titled "Add native DAQ timing stub for calibration measurements". All five are unsigned and went through no pull request ([commit list](https://github.com/christoph2/pyxcp/commits/master)).
+- 00:27 UTC: the push of the fifth commit, [`0b4814a`](https://github.com/christoph2/pyxcp/commit/0b4814a2baade12eb52b28d616338fecd6ab9a64), starts the project's `pythonapp.yml` ([run 48196225369](https://github.com/christoph2/pyxcp/actions/runs/48196225369)). That workflow publishes to PyPI on every push to `master`.
+- 00:39 UTC: `0.31.1` is on PyPI, uploaded through trusted publishing. Per Endor Labs, its attestation is valid and names this repository, this workflow and this commit.
+- 01:35 UTC: a researcher reports it in [issue #351](https://github.com/christoph2/pyxcp/issues/351), with the file hashes. At 02:28 UTC the maintainer account merges [pull request #352](https://github.com/christoph2/pyxcp/pull/352), "Remove malicious import-time dropper". `0.31.1` is removed from PyPI later that day.
+
+**The second release**
+
+- December 9, 16:19 UTC: another unsigned commit is pushed to `master`, "Restore native DAQ timing stub, bump version to 0.31.2" ([`0ab277b`](https://github.com/christoph2/pyxcp/commit/0ab277ba7f3fe44874da468776b7b3e0a2605fd6)). The same workflow publishes `0.31.2` ([run 48347658343](https://github.com/christoph2/pyxcp/actions/runs/48347658343), finished 16:34 UTC).
+- The issue #351 reporter says the commit put a dropper back on `master`. [Issue #353](https://github.com/christoph2/pyxcp/issues/353) says `0.31.2` carries it too. PyPI shows `0.31.2` as ["Release quarantined: Dec 9, 2026"](https://pypi.org/project/pyxcp/0.31.2/).
+- 16:49 UTC: another unsigned commit bumps the version to `0.31.3`. Its release run failed, and `0.31.3` is not on PyPI.
+- December 10, 01:25 UTC: a second cleanup pull request, [#354](https://github.com/christoph2/pyxcp/pull/354) "Remove import-time dropper and bundled payloads", is merged. At 03:23 UTC a ruleset is added on the default branch: it requires a pull request with one approval. The publish job itself still has no `if:` and no `environment:` today.
+
+**What it does**
+
+- Per Endor Labs, the code runs when `pyxcp` is imported, not during `pip install`. It downloads a second program from `dl.deployreport[.]io` (`65.108.137[.]221`, port 8897) and starts it. Endor Labs did not recover that program. The issue #351 reporter later fetched it without running it, and describes a stealer that collects cloud, CI, package-publishing and wallet credentials.
+- Per Endor Labs and issue #351, the armed files are the Linux x86_64 wheels of `0.31.1`, and the sdist when built from source on Linux x86_64. Per Endor Labs, the Windows x86-64 wheels carry the hook but not the downloader, and a Windows x86-64 build from the sdist installs the downloader.
+
+**Where it stands**
+
+- [PyPI](https://pypi.org/project/pyxcp/) lists `0.31.0` (December 7) as the latest version. Endor Labs and issue #353 both call it clean.
+- No GitHub advisory or OSV entry for `pyxcp` when we checked on December 11, so a dependency scanner that relies on those will not flag it yet.
+- No statement from the maintainer on how the account was accessed. Endor Labs says it was not a stolen PyPI token: someone with push access to the maintainer's GitHub account pushed the commits, and the release workflow did the rest.
+
+## The Plumber take
+
+**A push to `master` was a release button.** `pythonapp.yml` runs on every push to `master` and `develop`, and its `upload_pypi` job has no `if:` condition and no `environment:`. Whoever could push to `master` could ship to PyPI, with valid provenance, in about twelve minutes.
+
+**Trusted publishing proves where a release came from, not that it is good.** The attestation is accurate: the project's own workflow built `0.31.1` from commit `0b4814a`. That commit is the problem. Provenance tells you which door was used, not who walked through it.
+
+**Pipelines are production code**, and on the publisher's side three things were missing:
+
+- nothing on `master` required a pull request (its only ruleset dates from December 10), so commits went straight in;
+- no reviewer on the publish job, so nobody had to say yes;
+- any branch could run a workflow with the repository's secrets, so a throwaway branch could print `PYPI_PASSWORD` to a log, a week before the release. That old password was still stored next to a workflow that no longer needed it.
+
+A stolen owner account can switch off branch rules and reviewers, since the owner can edit them. But a reviewer rule with admin bypass turned off forces that change to happen first, in plain sight, and makes a second person part of every release. In our [State of CI/CD Security 2026](/blog/state-of-cicd-security-2026) research, 49% of projects leave their default branch unprotected.
+
+**Test benches are CI too.** `pyxcp` runs on the machines automotive engineers use to calibrate vehicle control units. If someone asks you today "were we exposed?", the answer should take an hour, not a week.
+
+## Are you exposed?
+
+### The 60-second check
+
+<Aside variant="caution" title="Three quick checks">
+
+**1. Pinned to a bad version today** (repo files, GitHub or GitLab):
+
+~~~bash
+P='(^|[^a-z0-9_.-])pyxcp(\[[^]]*\])? *===? *0\.31\.[12]([^0-9a-z.]|$)|pyxcp-0\.31\.[12]([^0-9a-z.]|\.tar|\.dist-info|$)|3f5a57080f59562b49fd|078325d952f8d5dede1e|80835e26bbf81783ec7e|aa6dc678f3c35a466c9d|be1e6b9139d4219eb02d|11df2bfc74b56f80d4ac|4e0d263a77ff3271d78a'
+grep -rnE "$P" .
+~~~
+
+It covers `0.31.1` and `0.31.2` in requirements files, `uv.lock`, `poetry.lock`, `Pipfile.lock` and pip logs, by version, or by the published hashes of the `0.31.1` files and the `0.31.2` sdist.
+
+**2. Installed on December 9**: search the logs of every CI job that installed Python packages that day for the same pattern (commands below). This is the check that matters for unpinned installs.
+
+**3. Your release pipeline**, if you publish packages: run `plumber analyze github.com/OWNER/REPO` or check [your score](https://score.getplumber.io/github.com/OWNER/REPO). `ISSUE-501` means your default branch has no protection rule or ruleset, so commits can land on it with no pull request. Plumber does not read environment settings: check by hand that your publish job needs a reviewer (commands below).
+
+</Aside>
+
+### Detailed check
+
+Two questions, in this order:
+
+- **Exposed today**: do your files, images or mirrors hold `0.31.1` or `0.31.2`?
+- **Exposed during the window**: did a machine import `pyxcp` `0.31.1` or `0.31.2` on December 9? `0.31.1` was on PyPI from 00:39 UTC until its removal that day. `0.31.2` was published around 16:34 UTC and quarantined the same day. A copy already in a cache, a mirror or an image still runs.
+
+A pinned file today does not prove what an unpinned install resolved on December 9. A clean repo proves nothing about a test bench.
+
+#### Your files, GitHub or GitLab
+
+~~~bash
+grep -rnE "$P" .
+grep -rnE '(^|[^a-z0-9_.-])pyxcp("|$|[^=a-z0-9_.-])' .
+~~~
+
+- The first command finds the bad versions, or their file hashes, in any lockfile format.
+- The second lists every reference to `pyxcp` without `==`: each one could have pulled `0.31.1` or `0.31.2`. Lockfile name lines show up too; for those, the first command already told you the version.
+
+#### GitHub Actions
+
+~~~bash
+gh run list --created '>=2026-12-09' --limit 200 --json databaseId,workflowName,createdAt
+gh run view <RUN_ID> --log | grep -E "$P"
+~~~
+
+- A hit in a log is a yes, even if your files are clean today. It matters most on Linux x86_64 runners that imported `pyxcp`, in tests or tools.
+- Delete the Actions caches built since December 9: `gh cache list`, then `gh cache delete <id>`.
+
+#### GitLab CI
+
+- Search the job logs of pipelines that ran since December 9 for `pyxcp-0.31.1` and `pyxcp-0.31.2`. A hit is a yes, even if your files are clean today.
+- Clear the runner caches built since then, and purge `0.31.1` and `0.31.2` from any internal mirror or proxy (`Artifactory`, `Nexus`, `devpi`).
+
+#### Machines, runners and images
+
+Test benches, self-hosted runners, dev machines and containers. Look for the files Endor Labs lists, from the shell:
+
+~~~bash
+find / -name 'pyxcp-tcg.*' -o -name '_xcp_daq_stub.*' 2>/dev/null
+~~~
+
+On Windows, also look for `%TEMP%\pyxcp-tcg.exe`. Any of these means a bad version was installed or its code ran. Per Endor Labs, also look for a `python3-config` process started from `/tmp`, and for connections to `65.108.137[.]221` on port 8897.
+
+Per Endor Labs, in this order:
+
+1. Pin `pyxcp==0.31.0`.
+2. Check the machine for the files, the process and the connections above.
+3. Treat any machine that imported `0.31.1` as compromised: rebuild it, and rotate every credential it held (CI secrets, cloud keys, SSH keys, registry tokens) from a clean device.
+
+We would add two things so the bad versions cannot come back: clear the `pip` and `uv` caches and purge `0.31.1` and `0.31.2` from any mirror, and block `deployreport[.]io` and `65.108.137[.]221` in DNS and at your proxy.
+
+#### Your own release pipeline
+
+If you publish packages from GitHub Actions, find the jobs that publish and look for an `environment:` line near them:
+
+~~~bash
+grep -rnE 'pypi-publish|twine upload|npm publish|cargo publish|^ *environment:|^ *branches:' .github/workflows
+~~~
+
+A file that shows a publish line and no `environment:` line publishes with nobody approving. Then list your environments and their rules:
+
+~~~bash
+gh api repos/OWNER/REPO/environments --jq '.environments[] | [.name, ((.protection_rules | map(.type) | join(",")) | if . == "" then "NO RULES" else . end), "admins_bypass=\(.can_admins_bypass)"] | @tsv'
+~~~
+
+The environment your publish job uses should show `required_reviewers` and `admins_bypass=false`. Also delete repository secrets you no longer use, such as an old registry password left behind after a move to trusted publishing.
+
+## The fix that would have stopped it
+
+On the user side, pin the version and the hashes: `pip install --require-hashes -r requirements.txt` with hashes from `pip-compile --generate-hashes`, or `uv sync --locked` with a committed `uv.lock`. A new upload on PyPI then changes nothing until someone bumps it on purpose.
+
+On the publisher side, GitHub Actions, before (`pyxcp`'s `pythonapp.yml`, shortened):
+
+~~~yaml
+on:
+  push:
+    branches: [master, develop]
+jobs:
+  upload_pypi:
+    needs: [build_wheels, build_sdist]
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+      - uses: pypa/gh-action-pypi-publish@v1.14.3
+~~~
+
+After:
+
+~~~yaml
+on:
+  push:
+    branches: [master, develop]
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  upload_pypi:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build_wheels, build_sdist]
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    environment:
+      name: pypi            # required reviewer, prevent self-review,
+                            # admin bypass off, deployment tags v*
+    steps:
+      - uses: actions/download-artifact@<full-commit-sha>  # v8.0.2
+      - uses: pypa/gh-action-pypi-publish@<full-commit-sha>  # v1.14.3
+~~~
+
+Then protect `master` with a ruleset that requires a pull request and signed commits, add a tag ruleset on `v*` that restricts creation, and delete `PYPI_PASSWORD`-style secrets you no longer use. On a solo project the reviewer can be a second maintainer you trust.
+
+GitLab CI, same idea: protect the default branch and `v*` tags, and gate the publish job on a protected environment that needs an approval.
+
+~~~yaml
+publish:
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+  environment:
+    name: pypi              # protected environment, approval required
+  id_tokens:
+    PYPI_ID_TOKEN:
+      aud: pypi
+  script:
+    - ./scripts/publish.sh  # trusted publishing with PYPI_ID_TOKEN
+~~~
+
+## Key takeaways
+
+- `pyxcp` `0.31.1` and `0.31.2` on PyPI start a second program when the package is imported. Both are off PyPI; pin `0.31.0` with hashes.
+- A pipeline or test bench that ran an unpinned `pip install pyxcp` on December 9 should check its logs and treat any machine that imported a bad version as compromised.
+- Look for `pyxcp-tcg` and `_xcp_daq_stub` files before anything else, and rotate secrets from a clean device.
+- Trusted publishing removed the need for a PyPI token, not the risk: the release came out of the project's own workflow with valid provenance.
+- If you publish packages, release from tags only, put a required reviewer on the publish environment, and turn admin bypass off.
+- Protect your default branch, and delete registry passwords you no longer use: a throwaway branch printed this project's old one a week before the release.
+
+## Next steps
+
+- Install the Plumber app to analyze and fix your pipelines: [github.com/apps/plumber-agent](https://github.com/apps/plumber-agent)
+- Scan your pipelines with the open source CLI: [/docs/cli/github](/docs/cli/github)
+- Star [getplumber/plumber](https://github.com/getplumber/plumber)
+- Sources: [Endor Labs analysis](https://www.endorlabs.com/learn/pyxcp-0-31-1-a-hijacked-maintainer-account-turned-a-signed-pypi-release-into-an-import-time-dropper), [pyxcp issue #351](https://github.com/christoph2/pyxcp/issues/351), [pyxcp issue #353](https://github.com/christoph2/pyxcp/issues/353), [pull request #352](https://github.com/christoph2/pyxcp/pull/352), [pull request #354](https://github.com/christoph2/pyxcp/pull/354), [release run 48196225369](https://github.com/christoph2/pyxcp/actions/runs/48196225369), [release run 48347658343](https://github.com/christoph2/pyxcp/actions/runs/48347658343), [commit 0b4814a](https://github.com/christoph2/pyxcp/commit/0b4814a2baade12eb52b28d616338fecd6ab9a64), [pythonapp.yml at 0b4814a](https://github.com/christoph2/pyxcp/blob/0b4814a2baade12eb52b28d616338fecd6ab9a64/.github/workflows/pythonapp.yml), [PyPI project page](https://pypi.org/project/pyxcp/), [PyPI 0.31.2 (quarantined)](https://pypi.org/project/pyxcp/0.31.2/)
