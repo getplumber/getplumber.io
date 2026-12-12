@@ -117,7 +117,7 @@ docker image ls --digests | grep codex2api
 If any of these says yes, follow the maintainer's order. It matters:
 
 1. Treat the instance as compromised. Isolate it and keep its logs.
-2. Deploy `v3.2.0` or later (`v3.2.1` is the latest release, November 26) in a new, trusted environment. Do not reuse the old host.
+2. Deploy `v3.2.0` or later (the latest release was `v3.2.8` when we checked on December 12) in a new, trusted environment. Do not reuse the old host.
 3. From a trusted device, rotate everything the old instance could read: `ADMIN_SECRET`, the database and Redis passwords, every API key it issued, and the upstream accounts' OAuth tokens, session tokens and API keys.
 4. Check for unusual access and outbound connections from the old host and anything it could reach.
 
@@ -215,7 +215,7 @@ Pair it with a protected `v*` tag and a protected `release` environment that nee
 
 ## Key takeaways
 
-- `codex2api` `v3.1.10`, `v3.1.11` and `v3.1.12` are backdoored, per the maintainer. Deploy `v3.2.0` or later: `v3.2.1` (November 26) is the latest release.
+- `codex2api` `v3.1.10`, `v3.1.11` and `v3.1.12` are backdoored, per the maintainer. Deploy `v3.2.0` or later: the latest release was `v3.2.8` when we checked on December 12.
 - A server that ran one of them should be treated as compromised: isolate it, keep the logs, and redeploy on a new host.
 - Rotate `ADMIN_SECRET`, database and Redis passwords, issued API keys and upstream tokens from a trusted device, after you have moved off the old host.
 - Anything that followed `latest` on November 23 from 05:19 UTC (downloads, the in-app updater, the `latest` or `3.1` image) needs a version or digest check.
