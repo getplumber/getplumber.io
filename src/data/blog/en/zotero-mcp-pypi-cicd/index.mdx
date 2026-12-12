@@ -37,6 +37,7 @@ On December 10, 2026, at 17:06 UTC, `zotero-mcp-server` `0.18.1` went up on PyPI
 - Per SafeDep, installing the package is "safe on its own". The code runs when the `zotero-mcp` command runs, whatever the subcommand, including `serve`, which MCP clients start. It runs only if `~/.config/zotero-mcp/config.json` exists, and once per machine.
 - On macOS and Windows it downloads a binary from the project's own `v0.18.1` tag and starts it. "Linux is not targeted."
 - SafeDep did not run the samples. It says the macOS program finds its server through DNS lookups on `adoptionsanjose[.]com` and runs commands.
+- [Socket](https://socket.dev/blog/zotero-mcp-compromise) ran them in isolation (write-up of December 11). Neither worked fully as designed: the Windows program exited with an error, and the macOS one ran but none of its server names resolved. Socket's warning: "None of this makes the release safe." Keep treating a machine where the code ran as compromised.
 
 **Where it stands**
 
@@ -132,16 +133,16 @@ A hit means the client installs the newest version on each start. Then look for 
 ls -la ~/.cache/zotero-mcp/.r "${TMPDIR:-/tmp}/mp" /tmp/mp /tmp/.httpcode 2>/dev/null
 ~~~
 
-On Windows, look for `%TEMP%\mp\rich-cf-2.exe`. Any of these means the code ran.
+On Windows, look for `%TEMP%\mp\rich-cf-2.exe`. Any of these means the code ran. Finding none does not rule it out. On Linux, the `.r` file can be there although no second program was started, per Socket: check which version was installed, then remove it.
 
 To see which version is installed, read the package metadata (`pip show zotero-mcp-server`, or `uv tool list`). Do not run `zotero-mcp version` or `zotero-mcp update` to check: per StepSecurity, both start the code.
 
-Per SafeDep and StepSecurity, in this order:
+Per SafeDep and StepSecurity, with additions from Socket, in this order:
 
 1. Stop the server from starting a bad version again: remove or disable it in your MCP client configs and restart the client. If you keep using it, pin `zotero-mcp-server==0.18.0`, which installs from PyPI again, and clear the caches: `uv cache clean zotero-mcp-server` and `pip cache purge`. Check `uvx`, `pipx` and `uv tool` installs too, as the maintainer asks. Do not install `0.18.2`.
-2. If `~/.cache/zotero-mcp/.r` exists, or `MyApp` or `rich-cf-2.exe` ever ran, treat the machine as compromised: take it off the network, keep evidence, and reinstall if you can.
-3. From a clean device, rotate what that machine could reach: the Zotero API key, AI provider keys in MCP configs, SSH keys, cloud CLI tokens, browser sessions and saved passwords, password managers and crypto wallets.
-4. Block `adoptionsanjose[.]com` and its subdomains in DNS and at your proxy.
+2. If `~/.cache/zotero-mcp/.r` exists on macOS or Windows, or `MyApp` or `rich-cf-2.exe` ever ran, treat the machine as compromised: take it off the network, keep evidence, and reinstall if you can.
+3. From a clean device, rotate what that machine could reach: GitHub and package-publishing credentials, the Zotero API key, AI provider keys in MCP configs, SSH keys, cloud CLI tokens, browser sessions and saved passwords, password managers and crypto wallets.
+4. Block `adoptionsanjose[.]com` and its subdomains (macOS) and `x132v[.]com` (Windows, listed by [Socket](https://socket.dev/blog/zotero-mcp-compromise)) in DNS and at your proxy. We also suggest searching your DNS and proxy logs for both since December 10.
 
 For containers, replace any `ghcr.io/54yyyu/zotero-mcp` image pulled on December 10 or 11 with the `0.18.0` image, pinned by digest: `ghcr.io/54yyyu/zotero-mcp@sha256:a97fa400c013850e79b86eb2280d37f7613e331a02061734dda70419f02db97b`. The `0.18`, `0.18.1` and `0.18.2` tags, with their `-core` and `-all` variants, still pointed at builds that carry the payload files on December 11: "Please do not use those tags", says the maintainer. `latest` and `main` were rebuilt that day from the cleaned branch. We did not inspect the new images, and a `latest` pulled before the rebuild is still the bad one. SafeDep and StepSecurity say Linux is not targeted, so the code is not expected to run in these containers, but do not keep them.
 
@@ -241,7 +242,7 @@ publish:
 
 - `zotero-mcp-server` `0.18.1` on PyPI starts a second program on macOS and Windows when the `zotero-mcp` command runs. PyPI removed it; `0.18.0` is the latest again. Pin `0.18.0` with hashes, and do not install `0.18.2`, which was built on the same commits.
 - Any MCP client config that runs `uvx` with a bare `zotero-mcp-server` installed `0.18.1` on its next start after 17:06 UTC on December 10. Pin it.
-- If `~/.cache/zotero-mcp/.r` exists on a machine, treat that machine as compromised and rotate its secrets from a clean device.
+- If `~/.cache/zotero-mcp/.r` exists on a macOS or Windows machine, treat that machine as compromised and rotate its secrets from a clean device.
 - Replace `ghcr.io/54yyyu/zotero-mcp` images pulled on December 10 or 11 with the `0.18.0` image, pinned by digest. `latest` was rebuilt on December 11, but a copy pulled before that is bad, and so are the `0.18`, `0.18.1` and `0.18.2` tags.
 - The maintainer believes the account's credentials were stolen, and the added code is gone from `main`. Stay on `0.18.0` until a new release is announced.
 - Trusted publishing removed the PyPI token, not the risk: the release came out of the project's own workflow with valid provenance.
@@ -252,4 +253,4 @@ publish:
 - Install the Plumber app to analyze and fix your pipelines: [github.com/apps/plumber-agent](https://github.com/apps/plumber-agent)
 - Scan your pipelines with the open source CLI: [/docs/cli/github](/docs/cli/github)
 - Star [getplumber/plumber](https://github.com/getplumber/plumber)
-- Sources: [GitHub advisory GHSA-997x-r2vh-w8r5](https://github.com/advisories/GHSA-997x-r2vh-w8r5), [MCP Registry entry](https://registry.modelcontextprotocol.io/v0/servers?search=zotero), [SafeDep analysis](https://safedep.io/blog/zotero-mcp-server-pypi-compromise), [StepSecurity analysis](https://www.stepsecurity.io/blog/zotero-mcp-server-pypi-compromised), [zotero-mcp issue #955](https://github.com/54yyyu/zotero-mcp/issues/955), [PyPI release page](https://pypi.org/project/zotero-mcp-server/0.18.1/), [PyPI project page (quarantine)](https://pypi.org/project/zotero-mcp-server/), [pull request #956](https://github.com/54yyyu/zotero-mcp/pull/956), [commit 438955b](https://github.com/54yyyu/zotero-mcp/commit/438955bcdd6fb7b80cae6da2c6fcc4eda19a9c1d), [release run 48597476878](https://github.com/54yyyu/zotero-mcp/actions/runs/48597476878), [release.yml at 5ee06c5](https://github.com/54yyyu/zotero-mcp/blob/5ee06c5ef648f20c4e648c6eba27a8734b93e684/.github/workflows/release.yml)
+- Sources: [GitHub advisory GHSA-997x-r2vh-w8r5](https://github.com/advisories/GHSA-997x-r2vh-w8r5), [MCP Registry entry](https://registry.modelcontextprotocol.io/v0/servers?search=zotero), [SafeDep analysis](https://safedep.io/blog/zotero-mcp-server-pypi-compromise), [StepSecurity analysis](https://www.stepsecurity.io/blog/zotero-mcp-server-pypi-compromised), [Socket analysis](https://socket.dev/blog/zotero-mcp-compromise), [zotero-mcp issue #955](https://github.com/54yyyu/zotero-mcp/issues/955), [PyPI release page](https://pypi.org/project/zotero-mcp-server/0.18.1/), [PyPI project page (quarantine)](https://pypi.org/project/zotero-mcp-server/), [pull request #956](https://github.com/54yyyu/zotero-mcp/pull/956), [commit 438955b](https://github.com/54yyyu/zotero-mcp/commit/438955bcdd6fb7b80cae6da2c6fcc4eda19a9c1d), [release run 48597476878](https://github.com/54yyyu/zotero-mcp/actions/runs/48597476878), [release.yml at 5ee06c5](https://github.com/54yyyu/zotero-mcp/blob/5ee06c5ef648f20c4e648c6eba27a8734b93e684/.github/workflows/release.yml)
