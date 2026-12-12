@@ -1266,7 +1266,7 @@ variables:
         "This is a settings change in the GitHub web UI, not a code change. The control's configuration only tells Plumber which branches to check. Protect the branch through **either** mechanism: a **Repository Ruleset** (recommended for new setups) or **classic Branch Protection**. Plumber reads both and merges them, so a rule defined in one is enough to satisfy the policy.",
       remediationSteps: [
         {
-          title: "Open **Settings > Rules > Rulesets** and click **New branch ruleset**.",
+          title: "Open **Settings > Rulesets > Rulesets** and click **New branch ruleset**.",
           detail:
             "Rulesets are the modern mechanism and are recommended here. Prefer the classic UI instead? Use **Settings > Branches > Add branch ruleset**, where the settings below map one-to-one.",
         },
@@ -1690,14 +1690,14 @@ deploy:
       remediation:
         "Update whichever source carries the offending setting (the classic rule, a Repository Ruleset, or an inherited Organization Ruleset) so the merged effective configuration matches the policy. Every setting that violates the policy is listed individually in Plumber's output so you know exactly what to change.",
       badExample: `# GitHub repo settings - ❌ Protection too permissive
-# Settings > Rules > Rulesets > \`main\` ruleset:
+# Settings > Rulesets > Rulesets > \`main\` ruleset:
 #   Block force pushes: OFF        ← required by policy
 #   Require pull request reviews: ON
 #     Required approvals: 0        ← policy requires >= 1
 #     Require review from Code Owners: OFF   ← required by policy`,
       badExampleCaption: "Ruleset exists but force-push is allowed and code-owner reviews are off.",
       goodExample: `# GitHub repo settings: ✅ Settings match policy
-# Settings > Rules > Rulesets > \`main\` ruleset:
+# Settings > Rulesets > Rulesets > \`main\` ruleset:
 #   Block force pushes: ON
 #   Require pull request reviews: ON
 #     Required approvals: 1
@@ -2722,7 +2722,7 @@ publish:
         "In the repository settings, cover all tags with an active tag ruleset that restricts creations, updates and deletions.",
       remediationSteps: [
         {
-          title: "Open **Settings > Rules > Rulesets** and click **New ruleset > New tag ruleset**.",
+          title: "Open **Settings > Rulesets > Rulesets** and click **New ruleset > New tag ruleset**.",
         },
         {
           title: "Name the ruleset and set **Enforcement status** to **Active**.",

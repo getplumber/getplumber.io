@@ -263,7 +263,7 @@ If a workflow uses an action hosted in an org with an [IP allow list](https://do
 </Aside>
 
 <Aside variant="info">
-  `branchMustBeProtected` reads both classic Branch Protection (Settings &gt; Branches) and Repository / Organization Rulesets (Settings &gt; Rules &gt; Rulesets). Rules from either mechanism are unioned, stricter wins. A code-owner-approval rule defined only in a Ruleset is honored.
+  `branchMustBeProtected` reads both classic Branch Protection (Settings &gt; Branches) and Repository / Organization Rulesets (repository: Settings &gt; Rulesets &gt; Rulesets; organization: Settings &gt; Repository &gt; Rulesets). Rules from either mechanism are unioned, stricter wins. A code-owner-approval rule defined only in a Ruleset is honored.
 </Aside>
 
 When a token-scoped control cannot fully evaluate, Plumber adds a `partialControls` entry to `report.json` so CI gates can tell the difference between "100% compliant" and "100% on what we could see":
