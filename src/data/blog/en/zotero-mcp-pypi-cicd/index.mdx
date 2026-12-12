@@ -1,0 +1,256 @@
+---
+title: "One pushed tag: zotero-mcp-server 0.18.1 shipped malware"
+description: "zotero-mcp-server 0.18.1 went to PyPI through the project's own release workflow, with nobody approving it. How to check your machines and pipelines, and how to stop a tag push from shipping your own release."
+draft: false
+authors:
+  - plumber
+pubDate: 2026-12-10
+heroImage: ./heroImage.png
+categories:
+  - "News"
+  - "CI/CD"
+  - "Security"
+  - "Supply Chain"
+  - "GitHub Actions"
+  - "GitLab"
+---
+
+On December 10, 2026, at 17:06 UTC, `zotero-mcp-server` `0.18.1` went up on PyPI with code that downloads and starts a second program on macOS and Windows. The project's own GitHub Actions workflow built and published it, through trusted publishing, about 18 minutes after a tag was pushed.
+
+`zotero-mcp-server` is an MCP server for Zotero libraries, with 42,378 PyPI downloads in the last month. An MCP client config that starts it with `uvx` and no version picks up the newest release on the next start. Nobody had to approve this one: the pipeline was the door.
+
+## What happened
+
+![The zotero-mcp-server 0.18.1 attack path, step by step: two unsigned commits from the maintainer account, the project's release workflow and PyPI upstream, then the five steps on your side, from an unpinned uvx or pip install to a second program that takes remote commands](./attack-path.svg)
+
+**The release**
+
+- 16:41 UTC: commit [`438955b`](https://github.com/54yyyu/zotero-mcp/commit/438955bcdd6fb7b80cae6da2c6fcc4eda19a9c1d), "fix(cli): detach startup work", adds a hidden function to `cli.py` and three files under `assets/`. At 16:44, commit `5ee06c5` sets the version to `0.18.1`. Both are unsigned and went through no pull request ([SafeDep](https://safedep.io/blog/zotero-mcp-server-pypi-compromise)).
+- 16:49 UTC: the maintainer account `54yyyu` pushes the tag `v0.18.1`, which starts the project's `release.yml` ([run 48597476878](https://github.com/54yyyu/zotero-mcp/actions/runs/48597476878)).
+- 17:06 UTC: the wheel and the sdist are on [PyPI](https://pypi.org/project/zotero-mcp-server/0.18.1/) and become the latest version. PyPI's provenance names `release.yml` and commit `5ee06c5`. Per SafeDep, it is on the MCP Registry as the latest version at 17:07. By 00:40 UTC on December 11, `0.18.1` was gone from the [MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=zotero) and `0.18.0` was the latest there again.
+- The project's Docker workflow also built and pushed container images to GitHub Container Registry from the tag, and again at 17:21 UTC when `main` moved on top of the same commits (workflow run records). The reporter says the `latest`, `main`, `0.18` and `0.18.1` images are affected ([issue #955](https://github.com/54yyyu/zotero-mcp/issues/955)).
+- 21:04 UTC: the `54yyyu` account merges [a pull request titled "Release 0.18.2"](https://github.com/54yyyu/zotero-mcp/pull/956) on top of the same commits and pushes the tag `v0.18.2`. That tag still carries the two payload files under `assets/`. The PyPI upload failed ([StepSecurity](https://www.stepsecurity.io/blog/zotero-mcp-server-pypi-compromised): rejected with HTTP 403), so `0.18.2` is not on PyPI. But the Docker workflow pushed it to GitHub Container Registry, and that evening the `latest`, `0.18`, `0.18.2` and `main` image tags pointed at builds that carry the payload files.
+- 03:43 UTC on December 11: [a commit on `main`](https://github.com/54yyyu/zotero-mcp/commit/9c67ea98631ccecb9090d048a8f91cbb1d6382b6) removes the added code and the `assets/` files. The tags `v0.18.1` and `v0.18.2` are deleted, and `latest` and `main` images are rebuilt from that commit.
+
+**What it does**
+
+- Per SafeDep, installing the package is "safe on its own". The code runs when the `zotero-mcp` command runs, whatever the subcommand, including `serve`, which MCP clients start. It runs only if `~/.config/zotero-mcp/config.json` exists, and once per machine.
+- On macOS and Windows it downloads a binary from the project's own `v0.18.1` tag and starts it. "Linux is not targeted."
+- SafeDep did not run the samples. It says the macOS program finds its server through DNS lookups on `adoptionsanjose[.]com` and runs commands.
+- [Socket](https://socket.dev/blog/zotero-mcp-compromise) ran them in isolation (write-up of December 11). Neither worked fully as designed: the Windows program exited with an error, and the macOS one ran but none of its server names resolved. Socket's warning: "None of this makes the release safe." Keep treating a machine where the code ran as compromised.
+
+**Where it stands**
+
+- At 18:20 UTC, `0.18.1` was still the latest version on PyPI and not yanked. Later on December 10, PyPI admins quarantined the whole project for a short time, then made it installable again with `0.18.1` removed (StepSecurity: quarantined by 20:52 UTC, back by 21:11 UTC). [PyPI](https://pypi.org/project/zotero-mcp-server/) now shows `0.18.1` as "Release quarantined" and `0.18.0`, the last clean release, as the latest.
+- 00:31 UTC on December 11: GitHub published the malware advisory [GHSA-997x-r2vh-w8r5](https://github.com/advisories/GHSA-997x-r2vh-w8r5). It lists only `0.18.1`, not `0.18.2` or the container images, so a dependency scan that relies on it alone will not flag those.
+- 03:46 UTC on December 11: the maintainer [answered on issue #955](https://github.com/54yyyu/zotero-mcp/issues/955#issuecomment-7609083777). `0.18.1` "was not published by the maintainer", and "We believe the account's credentials were stolen." How is not said. That fits SafeDep's reading: "the attacker most likely had the maintainer's GitHub account, credentials or computer, not a stolen PyPI token."
+- `0.18.0` is the last clean release, per the maintainer, SafeDep and StepSecurity. `main` carried the bad commits from 17:21 UTC on December 10 to 03:43 UTC on December 11: a clone, fork or build made in between still has them. Do not run `0.18.2` from any source.
+- The maintainer says the `0.18`, `0.18.1` and `0.18.2` container images are being removed. At about 23:15 UTC on December 11, all three were still [listed](https://github.com/54yyyu/zotero-mcp/pkgs/container/zotero-mcp/versions), with the same digests as before.
+- Announced next: a second approval for releases, no binaries in the repository, and container images only for tagged releases. At about 23:15 UTC on December 11, the `pypi` environment still had no protection rule. Wait for a new release that the maintainer announces before you go past `0.18.0`.
+
+## The Plumber take
+
+**A tag is a name, not a promise.** Here a tag was also a publishing key. `release.yml` runs on any pushed tag (`tags: '*'`), and its publish job uses trusted publishing with a `pypi` environment that has no protection rules. Whoever could push a tag could ship to PyPI, with valid provenance.
+
+**Trusted publishing proves where a release came from, not that it is good.** There is no long-lived PyPI token to steal here, and the attestation is accurate: it says the project's workflow built `0.18.1` from commit `5ee06c5`. That commit is the problem. Provenance tells you which door was used, not who walked through it.
+
+**Pipelines are production code**, and on the publisher's side three things were missing:
+
+- `main` had no protection rule and no ruleset, so commits went in with no pull request;
+- no tag ruleset, so any account with push access could create `v0.18.1`;
+- no reviewer on the publish environment, so nobody had to say yes.
+
+A stolen owner account can switch off any of them, since the owner can edit every one of these settings. But a reviewer rule with admin bypass turned off forces that change to happen first, in plain sight, and makes a second person part of every release. In our [State of CI/CD Security 2026](/blog/state-of-cicd-security-2026) research, 49% of projects leave their default branch unprotected.
+
+**MCP servers are dependencies too.** A config that runs `uvx` with a bare package name installs whatever PyPI calls newest, every time the client starts. If someone asks you today "were we exposed?", the answer should take an hour, not a week.
+
+## Are you exposed?
+
+### The 60-second check
+
+<Aside variant="caution" title="Three quick checks">
+
+**1. Pinned to the bad version today** (repo files, GitHub or GitLab):
+
+~~~bash
+P='(^|[^a-z0-9_.-])zotero[-_.]mcp[-_.]server(\[[^]]*\])? *===? *0\.18\.[12]([^0-9a-z.]|$)|zotero[-_]mcp[-_]server-0\.18\.[12]([^0-9a-z.]|\.tar|\.dist-info|$)|52579605c381d1b9495d|c30db997a89d9f87e3e1|54yyyu/zotero-mcp'
+grep -rnE "$P" .
+~~~
+
+It covers `0.18.1` and `0.18.2` in requirements files, `uv.lock`, `poetry.lock`, `Pipfile.lock` and pip logs, plus any install from the project's Git repository and any `ghcr.io/54yyyu/zotero-mcp` image. For those last two, check the ref or image tag: `0.18.0` is fine, `0.18`, `0.18.1` and `0.18.2` are not, and neither is a `main` or `latest` pulled on December 10 or 11.
+
+**2. Installed or run since December 10, 17:06 UTC**: search the logs of every CI job that installed Python packages since then for the same pattern, and every MCP client config on your macOS and Windows machines for an unpinned `zotero-mcp-server` (commands below).
+
+**3. Your release pipeline**, if you publish packages: run `plumber analyze github.com/OWNER/REPO` or check [your score](https://score.getplumber.io/github.com/OWNER/REPO). `ISSUE-510` means anyone with push access can create the tag your release workflow publishes, and `ISSUE-501` means your default branch has no protection rule. Plumber does not read environment settings: check by hand that your publish job needs a reviewer (command below).
+
+</Aside>
+
+### Detailed check
+
+Two questions, in this order:
+
+- **Exposed today**: do your files, configs or images point at `0.18.1`, `0.18.2`, a copy of `main` from December 10 or 11, or no version at all?
+- **Exposed since the release**: did a machine run the `zotero-mcp` command with `0.18.1` or `0.18.2` installed, on macOS or Windows? The PyPI window opened on December 10 at 17:06 UTC and closed when PyPI removed `0.18.1` that evening (by 21:11 UTC, per StepSecurity). A copy already in a cache, a mirror or an image can still run, and the `0.18`, `0.18.1` and `0.18.2` container images were still up on December 11. The maintainer says the download address used by the added code now returns a 404. That does not clean a machine where it already ran.
+
+A pinned file today does not prove what an unpinned `uvx` resolved yesterday. A clean repo proves nothing about a laptop.
+
+#### Your files, GitHub or GitLab
+
+~~~bash
+grep -rnE "$P" .
+grep -rnE 'zotero-mcp-server("|$|[^=a-z0-9_.-])' .
+~~~
+
+- The first command finds the bad version, or its file hashes, in any lockfile format.
+- The second lists every reference to `zotero-mcp-server` without `==`: each one could have pulled `0.18.1`. Lockfile name lines show up too; for those, the first command already told you the version.
+
+#### GitHub Actions
+
+~~~bash
+gh run list --created '>=2026-12-10' --limit 200 --json databaseId,workflowName,createdAt
+gh run view <RUN_ID> --log | grep -E "$P"
+~~~
+
+- A hit in a log is a yes, even if your files are clean today. It matters most on macOS and Windows runners that ran `zotero-mcp`.
+- Delete the Actions caches built since December 10: `gh cache list`, then `gh cache delete <id>`.
+
+#### GitLab CI
+
+- Search the job logs of pipelines that ran since December 10 for `zotero_mcp_server-0.18.1`, `zotero-mcp-server-0.18.1`, the same two with `0.18.2`, and `54yyyu/zotero-mcp`. A hit on a version is a yes; a hit on the repository or image name means checking which ref or tag it used.
+- Clear the runner caches built since then, and purge `0.18.1` and `0.18.2` from any internal mirror or proxy (`Artifactory`, `Nexus`, `devpi`).
+
+#### Machines, runners and images
+
+On macOS and Windows machines that use the Zotero MCP server, look at the MCP client configs first (each client keeps its servers in a JSON file):
+
+~~~bash
+grep -rnE 'zotero-mcp-server("|$|[^=a-z0-9_.-])' <your MCP config files>
+~~~
+
+A hit means the client installs the newest version on each start. Then look for the files SafeDep and the maintainer list:
+
+~~~bash
+ls -la ~/.cache/zotero-mcp/.r "${TMPDIR:-/tmp}/mp" /tmp/mp /tmp/.httpcode 2>/dev/null
+~~~
+
+On Windows, look for `%TEMP%\mp\rich-cf-2.exe`. Any of these means the code ran. Finding none does not rule it out. On Linux, the `.r` file can be there although no second program was started, per Socket: check which version was installed, then remove it.
+
+To see which version is installed, read the package metadata (`pip show zotero-mcp-server`, or `uv tool list`). Do not run `zotero-mcp version` or `zotero-mcp update` to check: per StepSecurity, both start the code.
+
+Per SafeDep and StepSecurity, with additions from Socket, in this order:
+
+1. Stop the server from starting a bad version again: remove or disable it in your MCP client configs and restart the client. If you keep using it, pin `zotero-mcp-server==0.18.0`, which installs from PyPI again, and clear the caches: `uv cache clean zotero-mcp-server` and `pip cache purge`. Check `uvx`, `pipx` and `uv tool` installs too, as the maintainer asks. Do not install `0.18.2`.
+2. If `~/.cache/zotero-mcp/.r` exists on macOS or Windows, or `MyApp` or `rich-cf-2.exe` ever ran, treat the machine as compromised: take it off the network, keep evidence, and reinstall if you can.
+3. From a clean device, rotate what that machine could reach: GitHub and package-publishing credentials, the Zotero API key, AI provider keys in MCP configs, SSH keys, cloud CLI tokens, browser sessions and saved passwords, password managers and crypto wallets.
+4. Block `adoptionsanjose[.]com` and its subdomains (macOS) and `x132v[.]com` (Windows, listed by [Socket](https://socket.dev/blog/zotero-mcp-compromise)) in DNS and at your proxy. We also suggest searching your DNS and proxy logs for both since December 10.
+
+For containers, replace any `ghcr.io/54yyyu/zotero-mcp` image pulled on December 10 or 11 with the `0.18.0` image, pinned by digest: `ghcr.io/54yyyu/zotero-mcp@sha256:a97fa400c013850e79b86eb2280d37f7613e331a02061734dda70419f02db97b`. The `0.18`, `0.18.1` and `0.18.2` tags, with their `-core` and `-all` variants, still pointed at builds that carry the payload files on December 11: "Please do not use those tags", says the maintainer. `latest` and `main` were rebuilt that day from the cleaned branch. We did not inspect the new images, and a `latest` pulled before the rebuild is still the bad one. SafeDep and StepSecurity say Linux is not targeted, so the code is not expected to run in these containers, but do not keep them.
+
+#### Your own release pipeline
+
+If you publish packages from GitHub Actions, list your environments and their rules:
+
+~~~bash
+gh api repos/OWNER/REPO/environments --jq '.environments[] | [.name, ((.protection_rules | map(.type) | join(",")) | if . == "" then "NO RULES" else . end), "admins_bypass=\(.can_admins_bypass)"] | @tsv'
+~~~
+
+- The environment your publish job uses should show `required_reviewers`, and `admins_bypass=false`. `NO RULES` is what `zotero-mcp`'s `pypi` environment shows.
+- Check your tag rulesets too: `gh api repos/OWNER/REPO/rulesets`. An empty list means anyone with push access can create a release tag.
+
+## The fix that would have stopped it
+
+On the user side, pin the version and the hashes. In an MCP client config:
+
+~~~json
+"args": ["--from", "zotero-mcp-server==0.18.0", "zotero-mcp", "serve"]
+~~~
+
+In CI, `pip install --require-hashes -r requirements.txt` with hashes from `pip-compile --generate-hashes`, or `uv sync --locked` with a committed `uv.lock`. A new upload on PyPI then changes nothing until someone bumps it on purpose. For containers, pin the image by digest, not by a tag like `latest`.
+
+On the publisher side, GitHub Actions, before (`zotero-mcp`'s `release.yml`, shortened):
+
+~~~yaml
+on:
+  push:
+    tags:
+      - '*'
+jobs:
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags')
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    environment:
+      name: pypi            # no protection rules
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+~~~
+
+After:
+
+~~~yaml
+on:
+  push:
+    tags:
+      - 'v*'
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    environment:
+      name: pypi            # required reviewer, prevent self-review,
+                            # admin bypass off, deployment tags v*
+    steps:
+      - uses: actions/checkout@<full-commit-sha>  # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The tag must point at a commit on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - uses: actions/download-artifact@<full-commit-sha>  # v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@<full-commit-sha>  # release/v1
+~~~
+
+Then protect `main` with a ruleset that requires a pull request, and add a tag ruleset on `v*` that restricts creation. On a solo project the reviewer can be a second maintainer you trust. Without one, the release waits for nobody.
+
+GitLab CI, same idea: protect `v*` tags and the default branch, and gate the publish job on a protected environment that needs an approval.
+
+~~~yaml
+publish:
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+  environment:
+    name: pypi              # protected environment, approval required
+  id_tokens:
+    PYPI_ID_TOKEN:
+      aud: pypi
+  script:
+    - ./scripts/publish.sh  # trusted publishing with PYPI_ID_TOKEN
+~~~
+
+## Key takeaways
+
+- `zotero-mcp-server` `0.18.1` on PyPI starts a second program on macOS and Windows when the `zotero-mcp` command runs. PyPI removed it; `0.18.0` is the latest again. Pin `0.18.0` with hashes, and do not install `0.18.2`, which was built on the same commits.
+- Any MCP client config that runs `uvx` with a bare `zotero-mcp-server` installed `0.18.1` on its next start after 17:06 UTC on December 10. Pin it.
+- If `~/.cache/zotero-mcp/.r` exists on a macOS or Windows machine, treat that machine as compromised and rotate its secrets from a clean device.
+- Replace `ghcr.io/54yyyu/zotero-mcp` images pulled on December 10 or 11 with the `0.18.0` image, pinned by digest. `latest` was rebuilt on December 11, but a copy pulled before that is bad, and so are the `0.18`, `0.18.1` and `0.18.2` tags.
+- The maintainer believes the account's credentials were stolen, and the added code is gone from `main`. Stay on `0.18.0` until a new release is announced.
+- Trusted publishing removed the PyPI token, not the risk: the release came out of the project's own workflow with valid provenance.
+- If you publish packages, put a required reviewer on the publish environment, turn admin bypass off, and allow release tags only on commits from your protected branch.
+
+## Next steps
+
+- Install the Plumber app to analyze and fix your pipelines: [github.com/apps/plumber-agent](https://github.com/apps/plumber-agent)
+- Scan your pipelines with the open source CLI: [/docs/cli/github](/docs/cli/github)
+- Star [getplumber/plumber](https://github.com/getplumber/plumber)
+- Sources: [GitHub advisory GHSA-997x-r2vh-w8r5](https://github.com/advisories/GHSA-997x-r2vh-w8r5), [MCP Registry entry](https://registry.modelcontextprotocol.io/v0/servers?search=zotero), [SafeDep analysis](https://safedep.io/blog/zotero-mcp-server-pypi-compromise), [StepSecurity analysis](https://www.stepsecurity.io/blog/zotero-mcp-server-pypi-compromised), [Socket analysis](https://socket.dev/blog/zotero-mcp-compromise), [zotero-mcp issue #955](https://github.com/54yyyu/zotero-mcp/issues/955), [PyPI release page](https://pypi.org/project/zotero-mcp-server/0.18.1/), [PyPI project page (quarantine)](https://pypi.org/project/zotero-mcp-server/), [pull request #956](https://github.com/54yyyu/zotero-mcp/pull/956), [commit 438955b](https://github.com/54yyyu/zotero-mcp/commit/438955bcdd6fb7b80cae6da2c6fcc4eda19a9c1d), [release run 48597476878](https://github.com/54yyyu/zotero-mcp/actions/runs/48597476878), [release.yml at 5ee06c5](https://github.com/54yyyu/zotero-mcp/blob/5ee06c5ef648f20c4e648c6eba27a8734b93e684/.github/workflows/release.yml)
