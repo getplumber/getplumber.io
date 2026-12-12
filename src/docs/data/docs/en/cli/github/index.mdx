@@ -260,6 +260,8 @@ If a workflow uses an action hosted in an org with an [IP allow list](https://do
 
 <Aside variant="caution">
   `Administration: Read` (fine-grained) or `repo` scope (classic) is needed for the `branchMustBeProtected` rule to evaluate force-push and code-owner-approval settings. Without it the rule abstains and Plumber reports the abstention explicitly in `partialControls` rather than claiming a false 100% pass.
+
+  Plumber also reads the repository's Actions policies to tell whether `pull_request_target` is blocked, which needs admin rights on the repository. Without them the scan still runs and the severities stay as they are. See [ISSUE-804](/docs/cli/issues/ISSUE-804).
 </Aside>
 
 <Aside variant="info">

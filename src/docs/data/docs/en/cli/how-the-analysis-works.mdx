@@ -198,13 +198,14 @@ A finding on no path is an individual finding. It costs its own severity's price
 and all individual findings together cost at most 30 points, the worst first.
 
 A finding on a path costs nothing more: the path pays for it. Each finding shows
-the severity it is charged at, so a finding on a path shows the path's tier. Two
-findings read their severity from context:
+the severity it is charged at, so a finding on a path shows the path's tier. A
+missing branch protection (`ISSUE-501`) reads its severity from context: Critical
+on the default branch and High elsewhere.
 
-- a missing branch protection (`ISSUE-501`) is Critical on the default branch and
-  High elsewhere;
-- an action from an unauthorized owner (`ISSUE-713`) is Medium when pinned by a
-  full commit SHA and High otherwise.
+An action, component or function from an unauthorized source (`ISSUE-713`,
+`ISSUE-414`, `ISSUE-415`) is High even when its reference is pinned by a commit SHA.
+Pinning fixes what runs, not who publishes it: to clear the finding, add the source
+to the control's trusted list or stop using it.
 
 Every output keeps the issue's own severity next to it as `baseSeverity`.
 
