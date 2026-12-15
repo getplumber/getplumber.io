@@ -418,7 +418,7 @@ with the correct workflow `permissions` and `score-push` enabled in the action
     jobs:
       plumber:
         steps:
-          - uses: getplumber/plumber@35d38449efa72a2192dc82fb9ff1fff9b169fd17 # pinned plumber version: v0.7.37
+          - uses: getplumber/plumber@5af465042dd0f62daaecc670b7cae4c32100179e # pinned plumber version: v0.7.38
             with:
               score-push: true
     ```
@@ -434,7 +434,7 @@ with the correct workflow `permissions` and `score-push` enabled in the action
 `.gitlab-ci.yml` with the `score_push` input enabled
     ```yaml
     include:
-      - component: gitlab.com/getplumber/plumber/plumber@f4982bc549e914bf828686db1130ad03b5ef629a # pinned plumber version: v0.7.37
+      - component: gitlab.com/getplumber/plumber/plumber@524e7f27aeae778130a716e6ae899406bc869f82 # pinned plumber version: v0.7.38
         inputs:
           score_push: true
     ```
