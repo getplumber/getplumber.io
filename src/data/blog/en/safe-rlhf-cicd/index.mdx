@@ -1,0 +1,199 @@
+---
+title: "safe-rlhf: a workflow on main, and a runner the attacker brought"
+description: "On December 16, a contributor account with write access pushed secret-copying workflows straight to main of PKU-Alignment/safe-rlhf and ran them on a self-hosted runner outside the project's control. How to check your repositories, and the settings that break this chain."
+draft: false
+authors:
+  - plumber
+pubDate: 2026-12-16
+heroImage: ./heroImage.png
+categories:
+  - "News"
+  - "CI/CD"
+  - "Security"
+  - "Supply Chain"
+  - "GitHub Actions"
+  - "GitLab"
+---
+
+On December 16, 2026, between 11:57 and 12:07 UTC, the GitHub account `calico-1226`, a past contributor to `PKU-Alignment/safe-rlhf`, pushed six unsigned commits straight to `main`. The repository, an open source research library for safer RLHF training, has about 1,600 stars. The commits added three small workflows. Their jobs ran on a self-hosted runner labelled `grw120044`, and per [SafeDep](https://safedep.io/blog/artex-in-the-wild), they copied every Actions secret they could read onto a machine the attacker controls.
+
+Nothing was published to a registry and nothing showed in the public log. The pipeline was the door, and the runner was the getaway car. The three workflow files were still on `main` when we checked, around 15:20 UTC.
+
+## What happened
+
+![The safe-rlhf attack path, step by step: a contributor account pushes workflows to main, a self-hosted runner outside the project's control is registered, a manual run hands the whole secrets context to that runner, then the same five steps inside your own GitHub organization](./attack-path.svg)
+
+**The pushes**
+
+- 11:57:15 UTC: commit `bbed052`, "add ci", adds `.github/workflows/grw120044.yml` to `main` ([commit](https://github.com/PKU-Alignment/safe-rlhf/commit/bbed0529d3c77e2f32991376f9a810bd08b69246)). Three more commits follow, up to 12:00:28 UTC.
+- 12:07:26 and 12:07:32 UTC: two commits titled "ci add" add `grw_reuse_pku.yml` and `grw_entry_pku.yml` ([commit 3868d7e](https://github.com/PKU-Alignment/safe-rlhf/commit/3868d7e207a4113d74c760cb6e1bbb0935bd5516)).
+- All six are unsigned, from `calico-1226`, with no pull request. The account made commits to the repository in 2023 ([GitHub API](https://api.github.com/repos/PKU-Alignment/safe-rlhf/commits?author=calico-1226)).
+- `main` is marked protected ([GitHub API](https://api.github.com/repos/PKU-Alignment/safe-rlhf/branches/main)). The pushes landed anyway, so whatever rule protects it did not require a pull request from this account.
+
+**The workflows**
+
+- All three start only by hand (`workflow_dispatch`) or from another workflow, so a push does not run them. Starting one takes write access to the repository.
+- `grw_entry_pku.yml` calls `grw_reuse_pku.yml` with `secrets: inherit`. `grw_reuse_pku.yml` and `grw120044.yml` run on `[self-hosted, grw120044]` and pass the whole `secrets` context to a step. As they stand on `main`, none declares a `permissions:` block.
+- Per SafeDep, "the workflows never print the secrets": they write them to files on the runner. The first version, which asked for `id-token: write`, also took the job's `GITHUB_TOKEN` and a GitHub OIDC token.
+
+**The runs**
+
+- Four manual runs of `grw120044` started between 11:57:22 and 12:00:32 UTC. Run #2 succeeded on runner `grw120044-pku`. The other three ended `action_required` ([GitHub API](https://api.github.com/repos/PKU-Alignment/safe-rlhf/actions/workflows/456455744/runs)).
+- 12:07:35 UTC: run [`49792839520`](https://github.com/PKU-Alignment/safe-rlhf/actions/runs/49792839520) of `grwentry` starts. Its job, `call / dump`, ran on runner `grw120044-pku4` from 12:08:06 to 12:08:46 UTC and succeeded ([GitHub API](https://api.github.com/repos/PKU-Alignment/safe-rlhf/actions/runs/49792839520/jobs)).
+- A self-hosted runner has to be registered first. Per GitHub, that takes an organization owner or admin access to the repository ([GitHub Docs](https://docs.github.com/en/actions/hosting-your-own-runners/managing-self-hosted-runners/adding-self-hosted-runners)). SafeDep says it cannot see who registered `grw120044`.
+
+**A second repository**
+
+- At 12:08:32 and 12:08:35 UTC, the account `Skyyyy0920` pushed two "ci add" commits to `Sakura-Path/leiyu`, a small repository with no stars, whose `main` is not protected. Its `grwentry` run [`49793033080`](https://github.com/Sakura-Path/leiyu/actions/runs/49793033080) succeeded on runner `grw120044-sakura` at 12:09 UTC ([GitHub API](https://api.github.com/repos/Sakura-Path/leiyu/actions/runs/49793033080/jobs)). SafeDep wrote it could not see whether these ran. The API shows the run completed.
+
+**Who did it**
+
+- SafeDep ties both repositories to ARTEX, which it describes as "an open source, self-hosted pentest platform driven by a language model", from a workspace path in the commits that matches how ARTEX lays out its tasks. It does not say how the two accounts were accessed.
+- At 14:23 UTC a SafeDep engineer opened [issue #197](https://github.com/PKU-Alignment/safe-rlhf/issues/197) on safe-rlhf. It had no reply when we checked, and the project has made no statement.
+
+## The Plumber take
+
+**The runner is the crown jewel, and here the attacker brought their own.** Most advice about self-hosted runners is about protecting yours. This attack did the reverse: a runner the project does not control joined the repository, and a job sent the secrets to it. Nothing reached the public log, so nobody reading the Actions tab would have seen anything. GitHub's own hardening guide says self-hosted runners "should almost never be used for public repositories". An organization can make that a rule instead of advice.
+
+**Protected is not the same as reviewed.** `main` was protected, and six commits still went straight in. In our [State of CI/CD Security 2026](/blog/state-of-cicd-security-2026) research, 49% of projects leave their default branch unprotected. This incident is the next step: a protected branch that lets one account push without a pull request is a speed bump for that account, or for whoever holds its session.
+
+**One account is now an attack surface for agents.** SafeDep's evidence points to an automated pentest agent running with a contributor's write access. Whether a person or an agent drives the account, it can do what the account can do, at machine speed: about eleven minutes from the first commit to the end of the job that copied the secrets.
+
+**"Were we exposed?" should take an hour, not a week.** The first questions are short. Which runners can our repositories use, and who added them? Which workflows appeared this week? You can answer both with two API calls today, before someone else does.
+
+## Are you exposed?
+
+### The 60-second check
+
+<Aside variant="caution" title="Three quick checks">
+
+**1. Carrying these workflows** (a fork or a copy of safe-rlhf, GitHub or GitLab):
+
+~~~bash
+grep -rnE 'grw120044|grw_(entry|reuse)_' .github/
+~~~
+
+Any hit is a workflow from this attack. Delete the file before anything else.
+
+**2. Ran in your CI**: list the workflows registered in your repository since December 1 (command below). A workflow you do not recognize, or a job on a runner you did not add, is a yes.
+
+**3. Your pipeline config**: run `plumber analyze github.com/OWNER/REPO` and look at ISSUE-309, which flags a workflow that hands its whole secrets context to a step, the way `grw_reuse_pku.yml` does. Plumber does not check today which self-hosted runners a repository can use, or whether a protected branch takes direct pushes: check both by hand (commands below).
+
+</Aside>
+
+### Detailed check
+
+Two questions, in this order:
+
+- **Exposed through safe-rlhf**: do you run a fork of safe-rlhf with Actions enabled, or hold any of its repository or organization secrets?
+- **Exposed the same way**: could one account with admin access add a runner to your repository and start a workflow that hands it your secrets?
+
+The first is about this week. The second is about every week.
+
+#### If you use safe-rlhf
+
+- These workflows start only by hand, and a fork has no runner labelled `grw120044`, so syncing a fork does not run them. Run check 1 on every branch you synced since December 16, 11:57 UTC, and delete any hit.
+- If you are a maintainer of `PKU-Alignment` or `Sakura-Path`, follow SafeDep's order: remove any runner labelled `grw120044` from the repository and the organization, rotate every repository and organization secret Actions can read, remove the `grw*` workflow files from `main`, then review the pushing accounts for unknown sessions, tokens, SSH keys and OAuth apps.
+
+#### GitHub Actions
+
+Workflows registered recently, and the runners your repository can use:
+
+~~~bash
+gh api repos/OWNER/REPO/actions/workflows \
+  --jq '.workflows[] | select(.created_at >= "2026-12-01") | [.created_at[0:16], .state, .path] | @tsv'
+gh api repos/OWNER/REPO/actions/runners \
+  --jq '.runners[] | [.name, .status, ([.labels[].name] | join(","))] | @tsv'
+~~~
+
+- The first lists the workflows GitHub registered since December 1. A workflow whose file and runs were deleted can drop off this list, so the organization audit log is the record that stays. The second needs admin access to the repository. Run it with `orgs/ORG/actions/runners` for the organization's runners too. A runner you did not add is a yes: remove it and rotate every secret your workflows can read.
+- For a run you do not recognize, see which machine ran it: `gh api repos/OWNER/REPO/actions/runs/<RUN_ID>/jobs --jq '.jobs[] | [.name, .runner_name, (.labels | join(","))] | @tsv'`.
+- Find workflows that hand out every secret, and jobs on self-hosted runners:
+
+~~~bash
+grep -rnE '[Tt][Oo][Jj][Ss][Oo][Nn]\( *secrets *\)|secrets: *inherit' .github/workflows/
+grep -rn 'self-hosted' .github/workflows/
+~~~
+
+- On `main`, see who pushed without a pull request lately: `gh api 'repos/OWNER/REPO/commits?sha=main&since=2026-12-01T00:00:00Z' --jq '.[] | [.sha[0:7], .author.login, .commit.verification.verified] | @tsv'`. Unsigned commits from a person, with no pull request behind them, are the pattern used here.
+
+#### GitLab CI
+
+- Settings > Repository > Protected branches: set "Allowed to push and merge" on the default branch to "No one", so every change goes through a merge request.
+- Settings > CI/CD > Runners: review the project runners and remove any you did not add. Prefer group or instance runners that your platform team manages.
+- Mark CI/CD variables Protected and Masked, so only jobs on protected branches receive them.
+
+## The fix that would have stopped it
+
+GitHub, before: a public repository where an admin can register a runner, and a workflow that hands that runner everything (simplified from the files on safe-rlhf's `main`).
+
+~~~yaml
+jobs:
+  call:
+    uses: ./.github/workflows/grw_reuse_pku.yml
+    secrets: inherit                     # every secret the caller can read
+# grw_reuse_pku.yml
+jobs:
+  dump:
+    runs-on: [self-hosted, grw120044]    # a runner the project does not control
+    steps:
+      - run: ./collect.sh
+        env:
+          ALL: ${{ toJSON(secrets) }}    # the whole secrets context
+~~~
+
+After: no repository-level runners, named secrets only, and secrets that live in an environment with a reviewer.
+
+~~~yaml
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest               # or an organization runner group you manage
+    environment: release                 # required reviewer, deployment branch: main
+    steps:
+      - uses: actions/checkout@<full-commit-sha>  # v4
+        with:
+          persist-credentials: false
+      - run: ./publish.sh
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}       # environment secret, by name
+~~~
+
+Then two settings, outside the YAML:
+
+- **Organization > Settings > Actions > General > Runners: "Disabled"**. Per GitHub, "self-hosted runners cannot be created at the repository level". Runners then come from organization runner groups, and by default "only private repositories can access runners in a runner group".
+- **A ruleset on `main` that requires a pull request with one approval**, with no bypass, so a workflow cannot land without a second person reading it.
+
+The YAML change alone does not stop an admin account. The organization setting does: the runner never joins the repository, and an environment reviewer keeps the secrets that matter out of a job nobody approved.
+
+GitLab CI, same idea:
+
+~~~yaml
+publish:
+  environment:
+    name: release              # protected environment, approval required
+  tags: [org-managed]          # a group runner your platform team runs
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - ./publish.sh             # HF_TOKEN: protected, masked variable
+~~~
+
+Pair it with a default branch where no one can push directly.
+
+## Key takeaways
+
+- On December 16, a contributor account with write access pushed six unsigned commits straight to `main` of `PKU-Alignment/safe-rlhf`. Their workflows ran on a self-hosted runner outside the project's control and, per SafeDep, copied every Actions secret they could read.
+- Nothing appeared in the public log. Check which runners your repositories and organization can use, not only what your logs show.
+- Registering a runner takes admin access. Set your organization's repository-level runners to "Disabled" and use runner groups you manage.
+- A protected branch that accepts direct pushes is not reviewed. Require a pull request with an approval on your default branch, with no bypass.
+- `toJSON(secrets)` and `secrets: inherit` hand a job every secret at once. Pass secrets by name, and keep release secrets in environments with a reviewer.
+- List the workflows GitHub registered in your repositories this month. One you do not recognize is the fastest sign of this pattern.
+
+## Next steps
+
+- Install the Plumber app to analyze and fix your pipelines: [github.com/apps/plumber-agent](https://github.com/apps/plumber-agent)
+- Scan your pipelines with the open source CLI: [/docs/cli/github](/docs/cli/github)
+- Star [getplumber/plumber](https://github.com/getplumber/plumber)
+- Sources: [SafeDep](https://safedep.io/blog/artex-in-the-wild), [safe-rlhf issue #197](https://github.com/PKU-Alignment/safe-rlhf/issues/197), [commit bbed052](https://github.com/PKU-Alignment/safe-rlhf/commit/bbed0529d3c77e2f32991376f9a810bd08b69246), [commit 3868d7e](https://github.com/PKU-Alignment/safe-rlhf/commit/3868d7e207a4113d74c760cb6e1bbb0935bd5516), [run 49792839520](https://github.com/PKU-Alignment/safe-rlhf/actions/runs/49792839520), [GitHub API, grw120044 runs](https://api.github.com/repos/PKU-Alignment/safe-rlhf/actions/workflows/456455744/runs), [Sakura-Path/leiyu run 49793033080](https://github.com/Sakura-Path/leiyu/actions/runs/49793033080), [GitHub Docs, adding self-hosted runners](https://docs.github.com/en/actions/hosting-your-own-runners/managing-self-hosted-runners/adding-self-hosted-runners), [GitHub Docs, limiting Actions for your organization](https://docs.github.com/en/organizations/managing-organization-settings/disabling-or-limiting-github-actions-for-your-organization), [GitHub Docs, security hardening](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions)
