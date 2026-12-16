@@ -1,0 +1,51 @@
+---
+title: "Plumber Score public key"
+seoTitle: "Plumber Score public key: verify an organization attestation"
+description: "The public key Plumber signs official organization attestations with on score.getplumber.io, its key id, and the cosign command to verify an attestation."
+sidebar:
+  label: "Public key"
+  order: 3
+---
+
+## The key
+
+Plumber signs the attestation of every official organization page on `score.getplumber.io`
+with one ECDSA P-256 key. Download it here:
+[`https://getplumber.io/keys/plumber-score.pub`](/keys/plumber-score.pub)
+
+```text
+-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEPlJ+BV60fK/qAdMx4UR2isikWpJ6
+pk6AEgv6p9kBVHYsk/nX0yssfB4dOL1+te3UfLRHCPBsomVfQgCF7J6h7A==
+-----END PUBLIC KEY-----
+```
+
+| Field             | Value                                                              |
+| ----------------- | ------------------------------------------------------------------ |
+| Algorithm         | ECDSA P-256                                                        |
+| Key id            | `vb+vC2GZ536byCfGaCCW8XXixV9jjzlDCfBE3BmmLCI=`                     |
+| SHA-256 (DER)     | `bdbfaf0b6199e77e9bc827c6682096f175e2c55f638f394309f044dc19a62c22` |
+| Status            | Current                                                            |
+
+The key id is the base64 SHA-256 of the key in DER form. It is the `hint` in an
+attestation's `verificationMaterial.publicKey`, and the key recorded with each attestation in
+Sigstore's public transparency log. If the key is ever rotated, the old key stays listed on
+this page so older attestations remain verifiable.
+
+## Verify an organization attestation
+
+With [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) v3 (v2 needs
+`--new-bundle-format` before the bundle argument), replace `ORG` with the organization:
+
+```bash
+curl -O https://getplumber.io/keys/plumber-score.pub
+curl -O https://score.getplumber.io/github.com/ORG/view.json
+curl -O https://score.getplumber.io/github.com/ORG/attestation.json
+cosign verify-blob-attestation --key plumber-score.pub \
+  --type https://getplumber.io/attestation/org/v1 \
+  --bundle attestation.json view.json
+```
+
+`Verified OK` means the `view.json` you downloaded is byte for byte the view Plumber signed,
+and that the signature is recorded in the transparency log. Each repository's own score is
+signed separately, keyless, by its GitHub Actions job: see [the signed score push](/docs/plumber-score/signed-push).
