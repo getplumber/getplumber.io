@@ -44,7 +44,7 @@ The workflow never touched a default branch and needed no pull request. It ran o
 
 **What was published**
 
-- The Redis Cloud Terraform provider `v2.21.0` came out during the window: the release was created at 18:38:17 UTC from a merged pull request ([#1237](https://github.com/RedisLabs/terraform-provider-rediscloud/pull/1237)), its release workflow was started at 18:48:27 UTC from the `reouvensmadja` account, and it was published at 18:56:07 UTC ([GitHub API](https://api.github.com/repos/RedisLabs/terraform-provider-rediscloud/releases)). Aikido found no malicious commit in it and calls the changes since `v2.20.0` routine.
+- The Redis Cloud Terraform provider `v2.21.0` came out during the window: the release was created at 18:38:17 UTC from a merged pull request ([#1237](https://github.com/RedisLabs/terraform-provider-rediscloud/pull/1237)), its release workflow was started at 18:48:27 UTC from the `reouvensmadja` account, and it was published at 18:56:07 UTC ([GitHub API](https://api.github.com/repos/RedisLabs/terraform-provider-rediscloud/releases)). Aikido has not identified a malicious commit in its release branch and calls the changes since `v2.20.0` routine.
 - `jsonpath_rs` has had no new version since 2022 ([crates.io](https://crates.io/crates/jsonpath_rs/versions)).
 - No `redis/redis-stack` or `redis/redis-stack-server` tag on Docker Hub has been updated since November 3, 2025 ([Docker Hub](https://hub.docker.com/r/redis/redis-stack/tags)).
 - Aikido checked releases across the Redis organizations since December 7 and found all of them published by the usual authors or release bots. It found the activity on December 16 and notified Redis the same day. Redis had made no public statement when we last checked.
@@ -95,7 +95,7 @@ grep -rn -A1 'redislabs/rediscloud' --include='.terraform.lock.hcl' .
 grep -rn -A1 'name = "jsonpath_rs"' --include='Cargo.lock' .
 ~~~
 
-- The first prints the Redis Cloud provider version you lock. `2.21.0` was published on December 14 at 18:56 UTC, during the window. Aikido found nothing malicious in it. Its advice is to pin to versions from before December 14, which here means `2.20.0` (November 4), until Redis confirms the rotation.
+- The first prints the Redis Cloud provider version you lock. `2.21.0` was published on December 14 at 18:56 UTC, during the window. Aikido has not identified a malicious commit in its release branch. Its advice is to pin to versions from before December 14, which here means `2.20.0` (November 4), until Redis confirms the rotation.
 - The second prints the `jsonpath_rs` version. The latest is `0.0.3`, from 2022. A newer one would be published with a token that is now exposed: do not take it before Redis says the token was revoked.
 
 #### Machines, runners and images
@@ -186,8 +186,8 @@ release:
 - On December 14, two Redis engineers' GitHub accounts pushed a secret-dumping workflow to a throwaway branch in nine Redis repositories, including RediSearch, RedisJSON and RedisTimeSeries.
 - Per Aikido, cloud keys, GitHub App keys, a crates.io token and AI API tokens were exposed. Aikido has found no malicious release so far.
 - If you run Redis Stack or the Redis modules, pin images by digest and versions exactly, and hold new Redis releases until Redis confirms the rotation.
-- The Redis Cloud Terraform provider `2.21.0` was published during the window. Aikido found it clean; `2.20.0` is the release from before December 14.
-- A workflow pushed to any branch can read every repository and organization secret. Keep release and cloud secrets in environments limited to protected branches.
+- The Redis Cloud Terraform provider `2.21.0` was published during the window. Aikido has not identified a malicious commit in it; `2.20.0` is the release from before December 14.
+- A workflow pushed to any branch can read every repository secret, and every organization secret shared with the repository. Keep release and cloud secrets in environments limited to protected branches.
 - List last week's runs by branch in your own repositories. A workflow that exists only on a side branch is the pattern to look for.
 - Prefer OIDC and trusted publishing to stored keys: a short-lived token is not worth dumping.
 
