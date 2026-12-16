@@ -53,13 +53,14 @@ There is a second half, and it is about CI. The attacker publishes a fake deploy
 - On December 10, one victim's token was used again (AIR).
 - On December 13, ten new public repositories described `Abra Teams Live`, the campaign's marker, appeared in one account: eight between 14:50 and 15:05 UTC, two more at 21:06 and 21:09. Four more followed in the same account on December 14, between 00:04 and 00:10 UTC (GitHub repository search). By 15:50 UTC that day, the same search no longer returned any of the 14.
 - GitGuardian saw an encrypted result file in two public repositories created on December 13 and 14, before they went offline. So the upload step works. Its post does not say whose data it was.
-- On December 14, Plumber found 7 public projects still exposed: their default branch calls a live copy of the Action whose `action.yml` matches the hash AIR published.
+- On December 14, Plumber found 7 public projects still exposed: their default branch called a live copy of the Action whose `action.yml` matches the hash AIR published.
+- By December 16, GitHub Staff had disabled that copy of the Action for a terms of service violation (its public repository page). None of the seven calls a live copy anymore.
 
 ## The Plumber take
 
 **A familiar owner name is not a review.** We all learned to distrust `some-stranger/action@v1`. This campaign can put the Action in the same account as the repository that calls it. In a diff, it reads like your own team's shared deploy step. Trust the commit you reviewed, not the name in front of the slash.
 
-**Pipelines are production code.** A short workflow with one step and a comment saying "pipeline optimization" went straight to the default branch. In all seven projects still exposed, GitHub reports no protection on that branch. They are not alone: in our [State of CI/CD Security 2026](/blog/state-of-cicd-security-2026) research, 49% of projects have an unprotected default branch.
+**Pipelines are production code.** A short workflow with one step and a comment saying "pipeline optimization" went straight to the default branch. In all seven projects we found still exposed on December 14, GitHub reports no protection on that branch. They are not alone: in our [State of CI/CD Security 2026](/blog/state-of-cicd-security-2026) research, 49% of projects have an unprotected default branch.
 
 **Cleaning up without rotating is a pause.** Per AIR, one owner removed unauthorized workflows on November 30 and kept the token. Three days later the attacker was back in the account. More than half of the accounts GitGuardian identified had already been used in wfx-loot a month earlier.
 
@@ -100,7 +101,7 @@ Two questions, in this order:
 - **Exposed today**: is the step, the Action or an agent file still there?
 - **Exposed during the window**: did a run or a developer machine execute the loader since December 3?
 
-A clean default branch today does not answer the second one. Do not filter commits by date either: the commits that plant the agent files reuse the date and message of the previous commit (AIR).
+A clean default branch today does not answer the second one. Neither does the takedown: GitHub has disabled the copy of the Action we checked, but the runs before it still had the job's secrets, and the campaign has used other names and accounts for its Action. Do not filter commits by date either: the commits that plant the agent files reuse the date and message of the previous commit (AIR).
 
 #### Your files, GitHub or GitLab
 
@@ -234,4 +235,4 @@ Keep the deploy variable protected and scoped to `production`, protect the defau
 - Install the Plumber app to analyze and fix your pipelines: [github.com/apps/plumber-agent](https://github.com/apps/plumber-agent)
 - Scan your pipelines with the open source CLI: [/docs/cli/github](/docs/cli/github)
 - Star [getplumber/plumber](https://github.com/getplumber/plumber)
-- Sources: [AIR, AI Hulud](https://www.air.security/blog-posts/ai-hulud), [GitGuardian, AI Hulud reused GitHub accounts](https://blog.gitguardian.com/ai-hulud-reused-github-accounts/), [GitHub docs, Actions policy for organizations](https://docs.github.com/en/organizations/managing-organization-settings/disabling-or-limiting-github-actions-for-your-organization), [GitHub docs, deployments and environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments), public commit, run and repository records on GitHub (read December 13 and 14, 2026)
+- Sources: [AIR, AI Hulud](https://www.air.security/blog-posts/ai-hulud), [GitGuardian, AI Hulud reused GitHub accounts](https://blog.gitguardian.com/ai-hulud-reused-github-accounts/), [GitHub docs, Actions policy for organizations](https://docs.github.com/en/organizations/managing-organization-settings/disabling-or-limiting-github-actions-for-your-organization), [GitHub docs, deployments and environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments), public commit, run and repository records on GitHub (read December 13, 14 and 16, 2026)
