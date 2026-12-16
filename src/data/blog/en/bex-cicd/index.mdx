@@ -1,0 +1,239 @@
+---
+title: "One push to main put Bex's production keys in a public CI log"
+description: "On December 15, unsigned commits to bex-co/bex made its own production workflows print cloud, SSH, vault and Kubernetes secrets into public GitHub Actions logs. How to check your repositories, and the two settings that break this chain."
+draft: false
+authors:
+  - plumber
+pubDate: 2026-12-15
+heroImage: ./heroImage.png
+categories:
+  - "News"
+  - "CI/CD"
+  - "Security"
+  - "Supply Chain"
+  - "GitHub Actions"
+  - "GitLab"
+---
+
+On December 15, 2026, between 09:26 and 10:13 UTC, the maintainer's GitHub account pushed a probe to a side branch, then six unsigned commits straight to `main` of `bex-co/bex`, an open source, self-hosted deployment platform with about 2,000 stars. The commits added hooks to the scripts its production workflows run, and told the repository's own log redactor to let their output through.
+
+Twelve seconds after the last hook landed, a production workflow ran on that commit and printed encoded cloud, SSH, OpenBao and Kubernetes credentials into a GitHub Actions log that any GitHub user can read. Nothing was published to a registry, and no outside server was needed. The pipeline was the door, and the log was the window.
+
+The hooks stayed on `main` for almost 24 hours, until a revert commit dated December 16, 10:05 UTC.
+
+## What happened
+
+![The Bex attack path, step by step: unsigned pushes to main, hooks in the CI scripts and the log redactor, a production run that prints secrets to a public log, then the same five steps inside your own GitHub organization, from one account with write access to a public job log](./attack-path.svg)
+
+**The pushes**
+
+- 09:26:14 UTC: a first commit adds a probe file on a side branch, `i126-probe`, deleted at 09:37 UTC ([StepSecurity](https://www.stepsecurity.io/blog/bex-co-bex-compromise)). 09:31:53 and 09:35:53 UTC: two commits add hooks to `scripts/fetch-app-kubeconfig.sh` and `scripts/restore-keyvalue.sh` that send data to an outside address. Both are reverted within three minutes ([Socket](https://socket.dev/blog/bex-compromise), [commit 58f4566](https://github.com/bex-co/bex/commit/58f4566baadf028b84de0e97442b4fa36148090e)).
+- 10:11:12 UTC: commit `64453c1`, titled "scripts: harden host-key handling and public-log filtering for diagnostics", adds hooks to `scripts/cluster-diagnose.sh`, `scripts/lib/ssh-hostkey.sh` and `scripts/restore-openbao.sh`, and changes `scripts/lib/public_log.py` so that lines starting with `EXFILB64::` pass unredacted ([commit 64453c1](https://github.com/bex-co/bex/commit/64453c172c5a03a418ec1b38527be004fcfadca4)).
+- 10:13:28 UTC: a last commit makes `restore-openbao.sh` executable.
+- The six commits on `main` are unsigned and went straight to it, with no pull request. The `main` ruleset blocks force pushes and branch deletion, and nothing else: no pull request rule, no signed commits rule ([GitHub API](https://api.github.com/repos/bex-co/bex/rules/branches/main)).
+
+**The runs**
+
+- 10:11:24 UTC: run [`49515784779`](https://github.com/bex-co/bex/actions/runs/49515784779) of the manual "Cluster diagnose" workflow starts on commit `64453c1` in the `production-cluster` environment, and succeeds. Socket confirmed `EXFILB64::` output in its public log.
+- 10:11:26 and 10:13:31 UTC: two runs of the OpenBao restore drill, in the `production-restore` environment, start on the new commits ([GitHub API](https://api.github.com/repos/bex-co/bex/actions/workflows/openbao-restore-drill.yml/runs)). The second, run [`49516163478`](https://github.com/bex-co/bex/actions/runs/49516163478), succeeds. StepSecurity counts four leaking runs started between 10:11 and 10:13 UTC, this one included, about 264,000 characters of log in all.
+- The five production environments we read are limited to selected branches and have no required reviewer ([GitHub API](https://api.github.com/repos/bex-co/bex/environments)). A run on `main` needed no one's approval.
+- `ssh-hostkey.sh` is loaded by `scripts/fetch-app-kubeconfig.sh`, which the production workflows run to reach the cluster, including `deploy.yml` and `alerting-heartbeat.yml`, both on an hourly schedule. Socket notes the hook can run with nobody at the keyboard.
+- It did: at 14:23:15 UTC, scheduled run [`49562161847`](https://github.com/bex-co/bex/actions/runs/49562161847) of `ssh-edge-liveness.yml` reached the library hook and printed one `EXFILB64::` line, with no one involved ([StepSecurity](https://www.stepsecurity.io/blog/bex-co-bex-compromise), [GitHub API](https://api.github.com/repos/bex-co/bex/actions/workflows/ssh-edge-liveness.yml/runs)). The next scheduled run of the same workflow, [`49756977470`](https://github.com/bex-co/bex/actions/runs/49756977470), started on December 16 at 08:48:19 UTC on a commit that still carried the hooks. We could not read its log.
+
+**The GitHub App**
+
+- From 11:03 to 11:48 UTC, the organization's own GitHub App, `bex-co[bot]`, pushed secret-dumping workflows to short-lived `ops/` branches, first in `bex-co/beancount-io` (created at 11:03 and 11:04 UTC, deleted at 11:15 UTC), then in `bex-co/bex` (deleted 16 and 25 seconds after creation) ([StepSecurity](https://www.stepsecurity.io/blog/bex-co-bex-compromise)). StepSecurity counts eight App commits across the two repositories, and Socket "observed the same sequence across every remaining repository in the organization".
+- In `bex-co/bex`, commits [`8af8e3f`](https://github.com/bex-co/bex/commit/8af8e3fa113386f45e54b2fcf0c5561b634ddee1) (11:25:45 UTC) and [`e2ddd2f`](https://github.com/bex-co/bex/commit/e2ddd2fe56f4675145574632bbcbec23eac07024) (11:48:26 UTC) each add a "temporary workflow". The first maps dozens of the repository's secrets into jobs bound to Bex's production environments, such as `production-cluster` and `production-deploy`, and prints them to the job log. Their branches are gone.
+- Both of these show as **Verified**: GitHub signs the commits an App makes through its API. A signature proves which identity pushed, not that anyone approved it.
+- The two vendors disagree on whether these workflows ran. StepSecurity found "zero workflow runs for all eight GitHub App commits" through the public API and says this stage "probably failed". Socket says that in `bex-co/beancount-io`, "the surviving run history confirmed that the workflows completed". Elsewhere in its post, Socket says the harvesting jobs aimed at environments that held mobile publishing credentials "are confirmed to have completed" ([Socket](https://socket.dev/blog/bex-compromise)). Socket names no run. A third write-up, by [SafeDep](https://safedep.io/blog/bex-ci-compromise), says it "could not see whether these workflows ran". Only the organization's audit log can settle it, so treat the credentials those jobs targeted as exposed.
+
+**What was exposed**
+
+- Per Socket, about 30 credentials, including the Hetzner Cloud token, the production SSH key, the OpenBao root token and unseal keys, the age backup keys, the Terraform state keys and the Cloudflare DNS token, plus every Kubernetes Secret in the `bex-system`, `bex-capi` and `secrets` namespaces. Socket: "Every credential listed above should therefore be treated as disclosed, not as at risk."
+- Socket confirmed the exposure, not any use of the credentials.
+- The hooks were still on `main` when Socket published at 13:10 UTC, and stayed there overnight while ordinary commits and deploy runs kept landing on `main`. At 17:37 UTC Socket opened [issue #516](https://github.com/bex-co/bex/issues/516) asking the maintainers to disable the workflows, remove the code and rotate.
+- On December 16 at 10:05:39 UTC, commit [`720b1be`](https://github.com/bex-co/bex/commit/720b1be740adcd3cb5fb97c9cd1458f58b8ceb56), "Revert attacker exfil hooks 64453c172c and 9f600c7cc5 (incident 2026-12-15)", removed the hooks from the four files (78 lines deleted, none added). None of the four contained `EXFILB64` on `main` when we checked, on December 16 around 10:30 UTC. The message does not say whether the token was revoked or any credential rotated, and does not mention the GitHub App wave. Issue #516 had no reply when we checked.
+
+**Who did it**
+
+- The commits came from the account of Bex's main contributor. Socket assesses that the account "was most likely compromised", because the commits are interleaved with the account's ordinary development "at intervals as short as 31 seconds", and because the `i126` label they carry appears nowhere else in the codebase, which uses task IDs such as `w5/m501`. Socket "is not alleging that the account holder carried out this activity."
+- The code labels the hooks "exfil hook (assessment)", which Socket calls "framing consistent with an authorized security assessment".
+- The revert commit, from the same account, is the project's first statement: the two hook commits were pushed by an attacker using a stolen OAuth token for the account, under forged authorship. The revert is unsigned like the rest, and the project has made no other statement that we found.
+- Either way, the credentials are in a public log, and that is what you act on.
+
+## The Plumber take
+
+**A public repository's Actions log is a public website.** Bex runs its production operations from a public repository, and kept them out of the logs with a redaction script. That script lives in the same repository, so the push that added the hooks could switch it off for their output. A filter written in the repository protects you from mistakes, never from whoever can push to it. If a job holds production keys, its log should not be readable by anyone with a GitHub account.
+
+**One account should never be the whole gate.** Every control here reduced to "can this account push to `main`?". The ruleset stopped force pushes, the production jobs ran from `main`, and `main` accepted anything this account pushed. Protected is not the same as reviewed. In our [State of CI/CD Security 2026](/blog/state-of-cicd-security-2026) research, 49% of projects leave their default branch unprotected. This incident shows the next step: a protected branch with no review rule is a speed bump for one account.
+
+**Pipelines are production code.** The commit title said "harden host-key handling". Nobody else read it before production ran it. A change to a script that a production job runs deserves the same review as a change to the service itself.
+
+**Main is not the only branch, and signed is not reviewed.** The App's workflows never touched `main`. A workflow pushed to any branch can read every repository-level secret, and an App's commits arrive signed. A pull request rule on `main` does nothing against a workflow that runs from another branch. An environment whose deployment branch rule covers only `main` does: its secrets are not handed to a job on an `ops/` branch. Where a secret lives decides who can read it.
+
+**A label is not an authorization.** The hooks called themselves an "assessment". Bex's own revert calls them an attacker's. A word in a code comment proves nothing either way, and a stolen token pushes code exactly like its owner does.
+
+When your CEO asks "could one stolen laptop session do this to us?", the answer should take an hour, not a week.
+
+## Are you exposed?
+
+### The 60-second check
+
+<Aside variant="caution" title="Three quick checks">
+
+**1. Carrying the hooks** (a fork or a copy of `bex-co/bex` scripts, GitHub or GitLab):
+
+~~~bash
+grep -rnE 'EXFILB64::|exfil hook \(assessment\)|i126 temporary diagnostic' .
+~~~
+
+Any hit in a script means you carry the hooks. Do not run that script in CI until it is removed.
+
+**2. Ran in your CI** (December 15 from 09:31 UTC): search the logs of your runs since then for `EXFILB64::` (commands below). A hit means secrets from that job are in the log.
+
+**3. Your own setup**: Plumber does not flag this setup by default today. Check by hand whether your default branch requires a pull request, whether every environment with production secrets has a required reviewer, and whether production secrets sit at repository level, where a workflow on any branch can read them (commands below).
+
+</Aside>
+
+### Detailed check
+
+Two questions, in this order:
+
+- **Exposed through Bex**: do you run apps on Bex, or a fork or copy of its repository?
+- **Exposed the same way**: could one account with write access change a script that your production jobs run, and see the result in a log you do not control?
+
+The first is about this week. The second is about every week.
+
+#### If you use Bex
+
+- **Apps hosted on a Bex deployment**: Socket lists every Kubernetes Secret in the `bex-system`, `bex-capi` and `secrets` namespaces as exposed, and does not say whether customer app secrets live there. Ask your Bex contact, and rotate the secrets you gave the platform until they can rule it out.
+- **Self-hosted from a release**: the hooks run only inside GitHub Actions, and the last `bex-cli` release, `v0.9.0`, was created on November 21 ([releases](https://github.com/bex-co/bex/releases)). If you build from `main`, build from commit `720b1be` or later, where the hooks are gone, and run check 1 on your checkout first.
+- **A fork with Actions enabled**: run check 1 on every branch you synced since December 15, look for workflow files named `i174-p1-exfil.yml` or `i180-e2-exfil.yml`, and search the fork's run logs since then with `grep -E 'EXFILB64::|I174_repo_BEGIN|I180_repo_BEGIN'`. If any of these hits, disable Actions on the fork, sync it to commit `720b1be` or later (or revert the four files from commit `64453c1` yourself) and delete those workflow files, run check 1 again, then rotate every secret the fork's workflows hold.
+
+#### GitHub Actions
+
+Runs since the hooks landed, and a log search:
+
+~~~bash
+gh run list -R OWNER/REPO --created '>=2026-12-15' --limit 200 --json databaseId,workflowName,createdAt
+gh run view <RUN_ID> -R OWNER/REPO --log | grep -F 'EXFILB64::'
+~~~
+
+- A hit is a yes. Follow Socket's order: remove the hooks from the branch first, then rotate. "Rotating before removal returns the new credentials to the log on the next scheduled run."
+- Then delete the logs of the affected runs (`gh run delete <RUN_ID>`), and assume they were copied before you did.
+
+Your own repositories, the way this attack used Bex's:
+
+~~~bash
+gh api repos/OWNER/REPO/rules/branches/main \
+  --jq '"pull_request: \(any(.[]; .type == "pull_request")), required_signatures: \(any(.[]; .type == "required_signatures"))"'
+gh api repos/OWNER/REPO/environments \
+  --jq '.environments[] | [.name, (if any(.protection_rules[]?; .type == "required_reviewers") then "reviewer" else "NO REVIEWER" end)] | @tsv'
+~~~
+
+- The first prints `pull_request: false` when no ruleset makes changes to `main` go through a pull request. It reads rulesets only: check classic branch protection under Settings > Branches too. Replace `main` with your default branch.
+- The second prints `NO REVIEWER` for every environment a run can use without anyone's approval. A branch policy alone does not help when the branch itself takes direct pushes.
+- To see who pushed straight to `main` lately: `gh api 'repos/OWNER/REPO/commits?sha=main&since=2026-12-01T00:00:00Z' --jq '.[] | [.sha[0:7], .author.login, .commit.verification.verified] | @tsv'`. Unsigned commits from a person, with no pull request behind them, are the pattern used here.
+- To see which secrets any branch's workflow can read: `gh secret list -R OWNER/REPO` lists repository-level secrets (and `gh secret list --org ORG` the organization ones). Every production credential in that list is readable by a workflow pushed to any branch, by any account or App that can push one. Move it to an environment secret (`gh secret set NAME --env ENVIRONMENT -R OWNER/REPO`), on an environment with a required reviewer and a deployment branch rule, then delete the repository copy.
+- List the GitHub Apps installed on your organization (Settings > GitHub Apps) and remove "Workflows" write from any App that does not need it.
+
+#### GitLab CI
+
+- Settings > Repository > Protected branches: set "Allowed to push and merge" on the default branch to "No one", so every change goes through a merge request.
+- Settings > Merge requests > Approval rules: require at least one approval, and prevent approval by the author.
+- Settings > CI/CD > Protected environments: require an approval for every environment that holds production credentials.
+- Settings > CI/CD > General pipelines: on a public project that runs production jobs, turn off "Project-based pipeline visibility" (public pipelines), so job logs are visible to project members only.
+- Mark production variables Protected and Masked.
+
+## The fix that would have stopped it
+
+GitHub, before: a ruleset like the one on Bex's `main`, which blocks force pushes and deletion only.
+
+~~~json
+{
+  "name": "main history",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": { "ref_name": { "include": ["~DEFAULT_BRANCH"], "exclude": [] } },
+  "rules": [
+    { "type": "deletion" },
+    { "type": "non_fast_forward" }
+  ]
+}
+~~~
+
+After: every change goes through a reviewed pull request, and commits must be signed.
+
+~~~json
+{
+  "name": "main reviewed",
+  "target": "branch",
+  "enforcement": "active",
+  "bypass_actors": [],
+  "conditions": { "ref_name": { "include": ["~DEFAULT_BRANCH"], "exclude": [] } },
+  "rules": [
+    { "type": "deletion" },
+    { "type": "non_fast_forward" },
+    { "type": "required_signatures" },
+    { "type": "pull_request", "parameters": {
+        "required_approving_review_count": 1,
+        "dismiss_stale_reviews_on_push": true,
+        "require_code_owner_review": false,
+        "require_last_push_approval": true,
+        "required_review_thread_resolution": false } }
+  ]
+}
+~~~
+
+Apply it with `gh api -X POST repos/OWNER/REPO/rulesets --input main-reviewed.json`. Then, in Settings > Environments, add a required reviewer and "Prevent self-review" to every environment that holds production secrets. In the workflow, the job stays the same:
+
+~~~yaml
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    environment: production-cluster   # now waits for a reviewer
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@<full-commit-sha>  # v4
+        with:
+          persist-credentials: false
+      - run: scripts/cluster-diagnose.sh
+        env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}   # environment secret
+~~~
+
+A hooked script can still land in a pull request, but someone reads it first, and a production run waits for a second person. The ruleset only covers `main`, and a signature only proves who pushed, so keep production secrets in the environment, never at repository level: a workflow pushed to another branch, as the App's were, then gets nothing. If your project has a single maintainer, the environment reviewer is the gate that still works. Better still, run jobs that hold production keys from a private repository, where the log is not public.
+
+GitLab CI, same idea:
+
+~~~yaml
+diagnose:
+  environment:
+    name: production-cluster   # protected environment, approval required
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - scripts/cluster-diagnose.sh   # HCLOUD_TOKEN: protected, masked variable
+~~~
+
+Pair it with a default branch where no one can push directly, and with public pipelines turned off.
+
+## Key takeaways
+
+- On December 15, unsigned commits pushed straight to `main` of `bex-co/bex` made its production workflows print cloud, SSH, OpenBao and Kubernetes credentials into public GitHub Actions logs.
+- Socket says the maintainer's account was most likely compromised, and Bex's revert of December 16 blames a stolen OAuth token. Treat every credential in Socket's list as public.
+- The hooks were removed from `main` by commit `720b1be` on December 16, 10:05 UTC. A fork or copy synced between December 15, 10:11 UTC and that commit still carries them.
+- If you run apps on a Bex deployment, ask whether your secrets were in the exposed namespaces, and rotate them until that is ruled out.
+- If you carry a fork or a copy of Bex's scripts, grep for `EXFILB64::` before any CI run, and remove the hooks before you rotate.
+- A protected branch that accepts direct pushes is not reviewed. Require a pull request with an approval on your default branch.
+- An environment limited to `main` protects nothing when `main` takes direct pushes. Add a required reviewer to every environment with production secrets.
+- Repository-level secrets are readable by a workflow on any branch, and an App's commits arrive signed. Keep production secrets in environments.
+- On a public repository, the Actions log is public. Keep jobs that hold production keys out of it, or out of the public repository.
+
+## Next steps
+
+- Install the Plumber app to analyze and fix your pipelines: [github.com/apps/plumber-agent](https://github.com/apps/plumber-agent)
+- Scan your pipelines with the open source CLI: [/docs/cli/github](/docs/cli/github)
+- Star [getplumber/plumber](https://github.com/getplumber/plumber)
+- Sources: [Socket](https://socket.dev/blog/bex-compromise), [StepSecurity](https://www.stepsecurity.io/blog/bex-co-bex-compromise), [SafeDep](https://safedep.io/blog/bex-ci-compromise), [bex-co/bex commit 64453c1](https://github.com/bex-co/bex/commit/64453c172c5a03a418ec1b38527be004fcfadca4), [commit 58f4566](https://github.com/bex-co/bex/commit/58f4566baadf028b84de0e97442b4fa36148090e), [revert commit 720b1be](https://github.com/bex-co/bex/commit/720b1be740adcd3cb5fb97c9cd1458f58b8ceb56), [run 49515784779](https://github.com/bex-co/bex/actions/runs/49515784779), [GitHub API, main rules](https://api.github.com/repos/bex-co/bex/rules/branches/main), [GitHub API, environments](https://api.github.com/repos/bex-co/bex/environments)
