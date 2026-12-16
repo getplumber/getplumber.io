@@ -57,7 +57,7 @@ Nothing was published to a registry and nothing showed in the public log. The pi
 
 **Protected is not the same as reviewed.** `main` was protected, and six commits still went straight in. In our [State of CI/CD Security 2026](/blog/state-of-cicd-security-2026) research, 49% of projects leave their default branch unprotected. This incident is the next step: a protected branch that lets one account push without a pull request is a speed bump for that account, or for whoever holds its session.
 
-**One account is now an attack surface for agents.** SafeDep's evidence points to an automated pentest agent running with a maintainer's access. Whether a person or an agent drives the account, it can do what the account can do, at machine speed: about eleven minutes from the first commit to the end of the job that copied the secrets.
+**One account is now an attack surface for agents.** SafeDep's evidence points to an automated pentest agent running with a contributor's write access. Whether a person or an agent drives the account, it can do what the account can do, at machine speed: about eleven minutes from the first commit to the end of the job that copied the secrets.
 
 **"Were we exposed?" should take an hour, not a week.** The first questions are short. Which runners can our repositories use, and who added them? Which workflows appeared this week? You can answer both with two API calls today, before someone else does.
 
