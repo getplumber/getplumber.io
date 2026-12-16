@@ -11,6 +11,9 @@
  * rows (250ms). Rows are folded to their title on desktop and unfold their description on
  * hover or keyboard focus, a little slower than the colour (450ms, review of 2026-11-27); touch screens and narrow windows, which have
  * no hover, keep it open. Below md the labels move under the text.
+ *
+ * `compact` is the "Related articles" list under an article (Figma Blog-Article1 White, on
+ * the 1096px column): same row with a 16px title and a narrower text column.
  */
 import { getLocaleFromUrl } from "@js/localeUtils";
 import { formatDate } from "@js/textUtils";
@@ -18,10 +21,11 @@ import { type CollectionEntry } from "astro:content";
 
 interface Props {
   post: CollectionEntry<"blog">;
+  compact?: boolean;
   class?: string;
 }
 
-const { post, class: className } = Astro.props as Props;
+const { post, compact = false, class: className } = Astro.props as Props;
 const { title, description, pubDate, categories } = post.data;
 const category = categories?.find((c): c is string => typeof c === "string");
 
@@ -31,26 +35,44 @@ const currLocale = getLocaleFromUrl(Astro.url);
 <a
   href={`/blog/${post.id}`}
   class:list={[
-    "post-row group grid gap-y-4 border-b px-4 py-6 no-underline md:grid-cols-[minmax(0,847px)_226px_minmax(0,1fr)_113px] md:px-6 md:py-8",
+    "post-row group grid gap-y-4 border-b px-4 py-6 no-underline md:px-6 md:py-8",
+    compact
+      ? "md:grid-cols-[minmax(0,648px)_minmax(0,1fr)_0px_113px]"
+      : "md:grid-cols-[minmax(0,847px)_226px_minmax(0,1fr)_113px]",
     className,
   ]}
   data-pagefind-ignore
 >
   <span class="flex min-w-0 flex-col">
-    <span class="post-row__title text-muted-foreground text-xl leading-[1.5] font-normal">
+    <span
+      class:list={[
+        "post-row__title text-muted-foreground leading-[1.5] font-normal",
+        compact ? "text-base" : "text-xl",
+      ]}
+    >
       {title}
     </span>
     <span class="post-row__fold">
       <span class="post-row__fold-inner">
         <span class="block pt-3 pb-[5px] md:pt-4">
-          <span class="post-row__text body-sm text-muted-foreground line-clamp-2 max-w-[736px]">
+          <span
+            class:list={[
+              "post-row__text text-muted-foreground line-clamp-2 max-w-[736px]",
+              compact ? "post-row__text--compact" : "body-sm",
+            ]}
+          >
             {description}
           </span>
         </span>
       </span>
     </span>
   </span>
-  <span class="post-row__meta pixel-label text-muted-foreground flex flex-wrap gap-x-6 gap-y-2 md:contents">
+  <span
+    class:list={[
+      "post-row__meta text-muted-foreground flex flex-wrap gap-x-6 gap-y-2 md:contents",
+      compact ? "subtitle-pixel" : "pixel-label",
+    ]}
+  >
     {category && <span class="post-row__label md:col-start-2 md:pl-6">{category}</span>}
     <time
       class="post-row__label ml-auto md:col-start-4 md:row-start-1 md:ml-0 md:text-right"
@@ -71,6 +93,12 @@ const currLocale = getLocaleFromUrl(Astro.url);
      in Chrome). */
   .post-row__text {
     margin-block: -5px;
+  }
+  /* related articles under a post: 12px on a 16.8px line (Figma Body4) */
+  .post-row__text--compact {
+    font-size: 0.75rem;
+    line-height: 1.4;
+    margin-block: -4px;
   }
   /* the description sits 12px (16px from md) under the title; on desktop it folds away
      (0fr row) and unfolds on hover or focus, eased in and out over 450ms */

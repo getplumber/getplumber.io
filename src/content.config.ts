@@ -26,6 +26,8 @@ const blogCollection = defineCollection({
         .optional()
         .transform((val) => (val ? new Date(val) : undefined)),
       heroImage: image(),
+      // show heroImage as the large cover under the article header (monthly articles)
+      showCover: z.boolean().optional(),
       categories: z.array(z.string().optional()).optional(),
       // mappingKey allows you to match entries across languages for SEO purposes
       mappingKey: z.string().optional(),

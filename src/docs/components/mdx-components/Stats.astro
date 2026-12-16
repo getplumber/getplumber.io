@@ -1,7 +1,9 @@
 ---
 /**
  * Numbers strip (Figma docs "Numbers", node 2556:5398): cells with a 28px value and a
- * pixel-font label, separated by tint strokes. Use in MDX:
+ * pixel-font label, separated by tint strokes. Four items sit on one row; in a blog
+ * article (Figma Blog-Article1 White, "Numbers") the cells have 24px of padding, a 38px
+ * value and an 18px pixel label (blog-article.css). Use in MDX:
  * <Stats items={[{ value: "2 min", label: "from install to score" }]} />
  */
 interface Props {
@@ -14,14 +16,15 @@ const { items, class: className } = Astro.props;
 
 <div
   class:list={[
-    "not-content stroke-tint my-14 grid border-y sm:grid-cols-2 md:grid-cols-3",
+    "not-content stats-strip stroke-tint my-14 grid border-y sm:grid-cols-2",
+    items.length === 4 ? "md:grid-cols-4" : "md:grid-cols-3",
     className,
   ]}
 >
   {items.map((item) => (
-    <div class="stroke-tint flex flex-col gap-2 border-b px-6 py-8 sm:border-r sm:last:border-r-0 md:border-b-0">
-      <p class="text-foreground text-[28px] leading-[1.1]">{item.value}</p>
-      <p class="eyebrow text-muted-foreground">{item.label}</p>
+    <div class="stats-strip__cell stroke-tint flex flex-col gap-2 border-b px-6 py-8 sm:border-r sm:last:border-r-0 md:border-b-0">
+      <p class="stats-strip__value text-foreground text-[28px] leading-[1.1]">{item.value}</p>
+      <p class="stats-strip__label eyebrow text-muted-foreground">{item.label}</p>
     </div>
   ))}
 </div>

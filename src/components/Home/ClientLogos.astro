@@ -1,64 +1,190 @@
 ---
 /**
- * Client logos (Figma NEW-HOME, frame 1000001797, added in the review of 2026-11-25): a full
- * width strip, 114px tall between two 1px rules, the logos 24px tall and 80px apart, running
- * as an endless marquee (the Figma strip repeats them and bleeds off both edges). Each half
- * of the track holds the logos twice (wider than a 1920 screen) and the track runs the two
- * halves for a seamless loop; screen readers get the plain list of names instead. Users who ask
- * for reduced motion get the strip at rest. The logos are the designer's rasters from the
- * Figma file, stored at three times their display size.
+ * Client logos (Figma HOME-White_02, frame 1000001799, designer review of 2026-12-16): two
+ * full-width rows, 114px tall, one for companies and one for open-source projects. Each row
+ * opens on a label cell (372px in the 1440 frame: the 60px page margin, a 6px square and the
+ * pixel label) and continues with a strip of logos, 24px tall and 90px apart, that bleeds off
+ * the right edge. 1px rules frame the rows and separate the label from its strip.
+ *
+ * The strips run as an endless marquee, as the single strip did before: each half of the
+ * track holds the row's logos often enough to outrun a 1920 screen and the track slides by
+ * one half for a seamless loop; screen readers get the plain lists instead. Users who ask
+ * for reduced motion get the strips at rest. Below md the label sits above its strip.
+ *
+ * The Figma frame repeats every logo on both rows (the designer could not tell companies
+ * from projects): the split below is ours. Edit the two lists to move or add a logo.
+ *
+ * The logo files were made for the dark site. `tone` says how to draw each on both themes:
+ * "white" files are white on transparent (drawn in the foreground colour on the light
+ * theme), "paper" files are dark on an opaque white ground (blended into the page), and
+ * `wordmarkFrom` marks where the white wordmark starts in a file whose symbol keeps its
+ * colours (Lightpanda).
  */
 import bunkerweb from "@assets/images/clients/bunkerweb.png";
 import dassault from "@assets/images/clients/dassault-systemes.png";
+import educationNationale from "@assets/images/clients/education-nationale.png";
 import lightpanda from "@assets/images/clients/lightpanda.svg";
 import telstra from "@assets/images/clients/telstra.png";
 import toptal from "@assets/images/clients/toptal.png";
 import { Image } from "astro:assets";
 
-/** width at the 24px display height, as placed in Figma */
-const logos = [
-  { name: "Dassault Systèmes", src: dassault, width: 86 },
-  { name: "Telstra", src: telstra, width: 86 },
-  { name: "Toptal", src: toptal, width: 80 },
-  { name: "Lightpanda", src: lightpanda, width: 94 },
-  { name: "BunkerWeb", src: bunkerweb, width: 86 },
+/** width at the 24px display height */
+interface Logo {
+  name: string;
+  src: ImageMetadata;
+  width: number;
+  tone?: "white" | "paper";
+  wordmarkFrom?: number;
+}
+
+const rows: { label: string; logos: Logo[] }[] = [
+  {
+    label: "Companies",
+    logos: [
+      { name: "Dassault Systèmes", src: dassault, width: 86, tone: "white" },
+      { name: "Telstra", src: telstra, width: 86, tone: "white" },
+      { name: "Toptal", src: toptal, width: 80, tone: "white" },
+      {
+        name: "Ministère de l'Éducation nationale",
+        src: educationNationale,
+        width: 31,
+        tone: "paper",
+      },
+    ],
+  },
+  {
+    label: "Open-source projects",
+    logos: [
+      { name: "Lightpanda", src: lightpanda, width: 94, wordmarkFrom: 32 },
+      { name: "BunkerWeb", src: bunkerweb, width: 86, tone: "white" },
+    ],
+  },
 ];
+
+/** one half of a track must be wider than the widest strip we show (about 1650px) */
+const MIN_HALF_WIDTH = 1700;
+const GAP = 90;
+const repeats = (logos: { width: number }[]) =>
+  Math.ceil(MIN_HALF_WIDTH / logos.reduce((sum, logo) => sum + logo.width + GAP, 0));
 ---
 
-<section class="section-y overflow-hidden" aria-label="Teams using Plumber">
-  <ul class="sr-only">
-    {logos.map((logo) => (
-      <li>{logo.name}</li>
-    ))}
-  </ul>
-  <div class="client-logos stroke-tint border-y" aria-hidden="true">
-    <div class="client-logos__track">
-      {[0, 1].map(() => (
-        <ul class="client-logos__list">
-          {[...logos, ...logos].map((logo) => (
-            <li>
-              <Image
-                src={logo.src}
-                alt=""
-                width={logo.width}
-                height={24}
-                densities={[1, 2, 3]}
-                class="h-6 w-auto"
-              />
-            </li>
+<section class="client-logos" aria-label="Teams using Plumber">
+  {rows.map((row) => (
+    <div class="client-logos__row">
+      <div class="client-logos__label">
+        <span class="client-logos__square" aria-hidden="true" />
+        <h2 class="eyebrow text-foreground">{row.label}</h2>
+      </div>
+      <ul class="sr-only">
+        {row.logos.map((logo) => (
+          <li>{logo.name}</li>
+        ))}
+      </ul>
+      <div class="client-logos__strip" aria-hidden="true">
+        <div class="client-logos__track">
+          {[0, 1].map(() => (
+            <ul class="client-logos__list">
+              {Array.from({ length: repeats(row.logos) }, () => row.logos)
+                .flat()
+                .map((logo) => (
+                  <li>
+                    {logo.wordmarkFrom ? (
+                      <span
+                        class="client-logos__split"
+                        style={`--logo: url(${logo.src.src}); --logo-width: ${logo.width}px; --logo-cut: ${logo.wordmarkFrom}px;`}
+                      >
+                        <i />
+                        <i class="client-logos__logo--white" />
+                      </span>
+                    ) : (
+                      <Image
+                        src={logo.src}
+                        alt=""
+                        width={logo.width}
+                        height={24}
+                        densities={[1, 2, 3]}
+                        class:list={["h-6 w-auto", logo.tone && `client-logos__logo--${logo.tone}`]}
+                      />
+                    )}
+                  </li>
+                ))}
+            </ul>
           ))}
-        </ul>
-      ))}
+        </div>
+      </div>
     </div>
-  </div>
+  ))}
 </section>
 
 <style>
+  /* --edge is the page margin of .home-container, so the label starts on the content edge */
   .client-logos {
+    --edge: 16px;
+    overflow: hidden;
+    border-top: 1px solid var(--stroke-muted);
+  }
+  @media (min-width: 768px) {
+    .client-logos {
+      --edge: 32px;
+    }
+  }
+  @media (min-width: 1024px) {
+    .client-logos {
+      --edge: 60px;
+    }
+  }
+  @media (min-width: 1440px) {
+    .client-logos {
+      --edge: calc((100vw - 1440px) / 2 + 60px);
+    }
+  }
+  @media (min-width: 1536px) {
+    .client-logos {
+      --edge: max(60px, (100vw - 1920px) / 2 + 60px);
+    }
+  }
+  @media (min-width: 1920px) {
+    .client-logos {
+      --edge: calc((100vw - 1920px) / 2 + 136px);
+    }
+  }
+
+  .client-logos__row {
+    display: grid;
+    border-bottom: 1px solid var(--stroke-muted);
+  }
+  .client-logos__label {
     display: flex;
     align-items: center;
-    height: 114px;
+    gap: 16px;
+    padding: 24px var(--edge) 0;
   }
+  .client-logos__square {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    background-color: var(--foreground);
+  }
+  .client-logos__strip {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    height: 90px;
+    overflow: hidden;
+  }
+  @media (min-width: 768px) {
+    .client-logos__row {
+      grid-template-columns: calc(var(--edge) + 312px) minmax(0, 1fr);
+    }
+    .client-logos__label {
+      padding: 0 0 0 var(--edge);
+    }
+    .client-logos__strip {
+      height: 114px;
+      border-left: 1px solid var(--stroke-muted);
+    }
+  }
+
   .client-logos__track {
     flex: none;
     display: flex;
@@ -69,11 +195,41 @@ const logos = [
     flex: none;
     display: flex;
     align-items: center;
-    gap: 80px;
-    padding-right: 80px;
+    gap: 90px;
+    padding-right: 90px;
   }
   .client-logos__list > li {
     flex: none;
+  }
+  /* white files: black at 85% on the light theme, as they are on the dark one */
+  .client-logos :global(.client-logos__logo--white) {
+    filter: brightness(0);
+    opacity: 0.85;
+  }
+  :global(.dark) .client-logos :global(.client-logos__logo--white) {
+    filter: none;
+    opacity: 1;
+  }
+  /* dark on a white ground: the ground melts into the page on both themes */
+  .client-logos :global(.client-logos__logo--paper) {
+    mix-blend-mode: multiply;
+  }
+  :global(.dark) .client-logos :global(.client-logos__logo--paper) {
+    filter: grayscale(1) invert(1);
+    mix-blend-mode: screen;
+  }
+  /* a symbol in its own colours, then the white wordmark from --logo-cut on */
+  .client-logos__split {
+    display: flex;
+    height: 24px;
+  }
+  .client-logos__split i {
+    width: var(--logo-cut);
+    background: var(--logo) 0 0 / var(--logo-width) 24px no-repeat;
+  }
+  .client-logos__split i + i {
+    width: calc(var(--logo-width) - var(--logo-cut));
+    background-position: calc(-1 * var(--logo-cut)) 0;
   }
   @keyframes client-logos-scroll {
     to {
@@ -83,6 +239,7 @@ const logos = [
   @media (prefers-reduced-motion: reduce) {
     .client-logos__track {
       animation: none;
+      padding-left: 80px;
     }
   }
 </style>
