@@ -82,7 +82,8 @@ import SectionHeading from "./SectionHeading.astro";
     --dash-color: var(--color-accent-25);
   }
   /* developer CTAs rest muted, take the foreground with the column, and keep the black
-     label on the accent fill while hovered themselves */
+     label on the accent fill while hovered themselves, with the accent stroke so the button
+     keeps its size without a dark outline (review of 2026-12-01) */
   .path :global(.path__cta) {
     color: var(--muted-foreground);
     border-color: var(--muted-foreground);
@@ -92,6 +93,7 @@ import SectionHeading from "./SectionHeading.astro";
   }
   .path :global(.path__cta:hover) {
     color: var(--color-base-950);
+    border-color: var(--color-primary-500);
   }
   /* tablets and phones: the column takes its hover state while it is in view */
   @media (hover: none), (max-width: 1023px) {
