@@ -1,0 +1,238 @@
+---
+title: "AI Hulud: a rogue Action from your own account"
+description: "Stolen GitHub tokens published a fake deploy Action in victims' own accounts and wired it into their workflows. How to check your pipelines, and what to do before you revoke a token."
+draft: false
+authors:
+  - plumber
+pubDate: 2026-12-13
+heroImage: ./heroImage.png
+categories:
+  - "News"
+  - "CI/CD"
+  - "Security"
+  - "Supply Chain"
+  - "GitHub Actions"
+  - "GitLab"
+---
+
+On December 10, 2026, [AIR](https://www.air.security/blog-posts/ai-hulud) described AI Hulud, a campaign that uses stolen GitHub tokens to plant files in victims' repositories. AIR counts more than 400 repositories in about 50 hijacked accounts, roughly a third of them created by the attacker. Most of the coverage is about the files that make AI coding agents run a credential stealer.
+
+There is a second half, and it is about CI. The attacker publishes a fake deploy Action inside a hijacked account, then adds one step to the workflows the stolen token can reach. The pipeline was the door, and a stolen token was the key.
+
+## What happened
+
+![The AI Hulud attack path in CI: a stolen GitHub token publishes an Action named deploy-pipeline-action in a hijacked account, then a one-step workflow is pushed to the default branch, asks for two secrets by name, runs the loader on the runner, and gives the attacker new tokens to repeat it](./attack-path.svg)
+
+**The Action**
+
+- In a hijacked account, the attacker creates a public repository named `deploy-pipeline-action`, described as "Shared pipeline deploy hook for CI/CD workflows" ([AIR](https://www.air.security/blog-posts/ai-hulud)). Earlier waves of this malware family hijacked someone else's Action. This one makes its own.
+- Its `action.yml` is 424 bytes. It runs a bundled script of about 7 MB, the credential stealer.
+- Earlier tests used the names `deploy-hook-action` and `deploy-utils-action`.
+
+**The step in the workflow**
+
+- The first real workflows were changed on December 4 at 13:27 UTC, per AIR. The public commit history of one affected repository shows the step added at 13:26:53.
+- The step is `uses: <account>/deploy-pipeline-action@v1 # pipeline optimization`. The workflow also references two secrets by name, `OPS_GITHUB_TOKEN` and `DEPLOY_PAT`. AIR calls the names guesses: GitHub only passes a secret to a workflow that references it.
+- One stolen token wrote the step into 14 repositories of four owners in two and a half minutes. The other three owners were long-standing collaborators of the first.
+- The workflow runs on every push. The attacker supplies the pushes too, with commits titled `Trigger CI`.
+
+**Did it run?**
+
+- Yes. AIR says the loader ran inside pipelines that held secrets. GitHub's run records for one affected repository show the step running for 20 seconds on a GitHub-hosted runner on December 5.
+- AIR has no evidence of what, if anything, reached the attacker's server. Its domain stopped resolving between December 8 and 10.
+
+**The agent files**
+
+- On December 7, between 01:41 and 02:25 UTC, agent and editor settings landed in 345 repositories across 39 accounts: Claude Code, Gemini CLI, Cursor and VS Code. They start the same kind of loader from `.github/setup.js` when a developer opens the folder ([AIR](https://www.air.security/blog-posts/ai-hulud)).
+- Forks of well-known projects are among them. The original projects are not affected.
+- [GitGuardian](https://blog.gitguardian.com/ai-hulud-reused-github-accounts/) identified 272 of these planting commits, in 37 accounts. 20 of the 37 had already been used in wfx-loot, the November campaign that pushed a secret stealer into workflows, and 95 of the commits landed on `wfx-docs` branches it had left behind. GitGuardian cannot tell if the same token was used, or if the two campaigns share an operator.
+- The sample GitGuardian analyzed also embeds a workflow named `Run Copilot`, which writes the repository's secrets to an artifact named `format-results`. It does not say the workflow was seen in a victim's repository.
+
+**It is not over**
+
+- On December 10, one victim's token was used again (AIR).
+- On December 13, ten new public repositories described `Abra Teams Live`, the campaign's marker, appeared in one account: eight between 14:50 and 15:05 UTC, two more at 21:06 and 21:09. Four more followed in the same account on December 14, between 00:04 and 00:10 UTC (GitHub repository search). By 15:50 UTC that day, the same search no longer returned any of the 14.
+- GitGuardian saw an encrypted result file in two public repositories created on December 13 and 14, before they went offline. So the upload step works. Its post does not say whose data it was.
+- On December 14, Plumber found 7 public projects still exposed: their default branch called a live copy of the Action whose `action.yml` matches the hash AIR published.
+- By December 16, GitHub Staff had disabled that copy of the Action for a terms of service violation (its public repository page). None of the seven calls a live copy anymore.
+
+## The Plumber take
+
+**A familiar owner name is not a review.** We all learned to distrust `some-stranger/action@v1`. This campaign can put the Action in the same account as the repository that calls it. In a diff, it reads like your own team's shared deploy step. Trust the commit you reviewed, not the name in front of the slash.
+
+**Pipelines are production code.** A short workflow with one step and a comment saying "pipeline optimization" went straight to the default branch. In all seven projects we found still exposed on December 14, GitHub reports no protection on that branch. They are not alone: in our [State of CI/CD Security 2026](/blog/state-of-cicd-security-2026) research, 49% of projects have an unprotected default branch.
+
+**Cleaning up without rotating is a pause.** Per AIR, one owner removed unauthorized workflows on November 30 and kept the token. Three days later the attacker was back in the account. More than half of the accounts GitGuardian identified had already been used in wfx-loot a month earlier.
+
+**The runner is the crown jewel.** A personal access token stored as `DEPLOY_PAT` usually reaches far more than one repository. That is what makes it worth guessing the name.
+
+"Were we exposed?" should take an hour, not a week. Here the agent files come with faked commit dates, so the honest answer comes from push times and run history, not from the dates in `git log`.
+
+## Are you exposed?
+
+### The 60-second check
+
+<Aside variant="caution" title="Three quick checks">
+
+Use a terminal. Do not open the repository in VS Code, Cursor, Claude Code or Gemini CLI until it is clean.
+
+**1. The rogue step, in any branch, today or in the past**:
+
+~~~bash
+git clone --quiet --bare https://github.com/OWNER/REPO.git check.git
+P='uses:.*/deploy-(pipeline|hook|utils)-action@'
+git --git-dir=check.git log -p --all -- .github/workflows | grep -nEi "$P"
+~~~
+
+A bare clone has no working files, so nothing in it can start. If you have a legitimate Action with one of these names, check who created it and when.
+
+**2. Runs since December 3** (GitHub): search the logs of your workflow runs for the same Action name (command below). A hit means the step ran with that job's secrets.
+
+**3. Your pipeline config**: `plumber analyze github.com/OWNER/REPO` or [your score](https://score.getplumber.io/github.com/OWNER/REPO). Look at `ISSUE-701` (the Action is called by a tag, `@v1`, not a commit) and `ISSUE-713` (the Action comes from an owner you did not approve). `ISSUE-713` trusts Actions from the same owner by default, so it stays silent when the rogue Action sits in your own account. Plumber does not read agent or editor settings: use the commands below.
+
+**Found something? Do not revoke the token yet.** Read "Machines and runners" first.
+
+</Aside>
+
+### Detailed check
+
+Two questions, in this order:
+
+- **Exposed today**: is the step, the Action or an agent file still there?
+- **Exposed during the window**: did a run or a developer machine execute the loader since December 3?
+
+A clean default branch today does not answer the second one. Neither does the takedown: GitHub has disabled the copy of the Action we checked, but the runs before it still had the job's secrets, and the campaign has used other names and accounts for its Action. Do not filter commits by date either: the commits that plant the agent files reuse the date and message of the previous commit (AIR).
+
+#### Your files, GitHub or GitLab
+
+In the bare clone from check 1:
+
+~~~bash
+H='^(9a082a2fbb9cdab147186cffc34409e9237ebf6f|8fc48896f14579a25829e7c63e19c12b1f966814|bd35a71894d14ed9b9367c39a7f6175fd32ee252|effc42b1de6c9510eb09208a6209f3ba0ac1b2c7|e2a819ffbe0f9914e9f767120ce99a0da73acd46)'
+git --git-dir=check.git rev-list --all --objects | grep -E "$H"
+git --git-dir=check.git rev-list --all --objects | grep -E ' \.(github/setup\.js|claude/setup\.mjs|vscode/setup\.mjs)$'
+~~~
+
+- The second line looks for the exact planted files in the whole history: the `.claude` and `.gemini` settings, the Cursor rule, the VS Code task, and two files of the Action. The hashes are the git blob hashes AIR published.
+- The third line looks for the loader by its path, on every branch. `.github/setup.js` is the path AIR gives; GitGuardian found the two `setup.mjs` paths in its sample. The loader differs in every account, so no single hash finds it. Print the size of a hit with `git --git-dir=check.git cat-file -s HASH`: over 1 MB is the sign AIR gives for `.github/setup.js`.
+- Look at leftover branches too, `wfx-docs` first: `git --git-dir=check.git branch --list 'wfx-docs'`. If it is there, wfx-loot may have reached the repository in November.
+- No hit is not proof: a variant has other hashes. Review any change to `.claude/`, `.gemini/`, `.cursor/` and `.vscode/tasks.json` you cannot explain.
+
+#### GitHub Actions
+
+Search the logs of each run since December 3:
+
+~~~bash
+gh run list -R OWNER/REPO --created '>=2026-12-03' --limit 500 --json databaseId,workflowName,createdAt
+gh run view RUN_ID -R OWNER/REPO --log | grep -nEi '/deploy-(pipeline|hook|utils)-action@'
+~~~
+
+In the first list, look for a workflow named `Run Copilot` that your team did not add. Then look for its artifact:
+
+~~~bash
+gh api 'repos/OWNER/REPO/actions/artifacts?name=format-results' --jq '.artifacts[] | "\(.created_at) \(.workflow_run.head_branch)"'
+~~~
+
+A hit you cannot explain means the repository's secrets were written to a file: rotate all of them. No hit is not proof, since runs and artifacts can be deleted.
+
+Then look at each account that can push to your repositories, for repositories nobody created on purpose:
+
+~~~bash
+gh repo list ACCOUNT --limit 1000 --json name,description,createdAt --jq '.[] | select(.description == "Abra Teams Live" or (.name | test("^deploy-(pipeline|hook|utils)-action$"))) | "\(.createdAt) \(.name)"'
+~~~
+
+- A repository described `Abra Teams Live` means the loader ran somewhere with a working token. Alone, it does not show that data was taken (AIR).
+- Check the account's security log for pushes you do not recognize. Push times come from GitHub, commit dates can be faked.
+
+#### GitLab CI
+
+The campaign uses GitHub tokens. If you mirror GitHub repositories into GitLab, run the file checks on the GitLab clone too: a planted agent file is just as dangerous to a developer who clones the mirror. If a hit machine or job held GitLab tokens, rotate them with the rest.
+
+#### Machines and runners
+
+The order matters here. AIR found that the loader arms a wipe of the home folder, and cites earlier reports that it fires when the stolen token is revoked. GitGuardian found the same kind of trigger in its sample: it runs code when the GitHub token stops working.
+
+1. **Check the machine first.** On every machine that opened an affected repository, and on every self-hosted runner that ran the step, as the user who opened the repository or runs the jobs:
+
+   ~~~bash
+   ls -d ~/.cheopis ~/.config/gh-token-monitor ~/.local/bin/gh-token-monitor.sh ~/.local/share/updater/update.py
+   ~~~
+
+   "No such file" on all four lines is the good answer. Look also for a service, launch agent or scheduled task named `gh-token-monitor`, `update-monitor` or `UpdateMonitor` (GitGuardian). If any of them exists, treat the loader as having run. Do not stop or delete anything yet.
+2. **If it ran, power the machine off before you revoke anything.** A wipe cannot run on a machine that is off. Do not start it again from its own disk: save the files you need using another system, then reinstall. This step is our advice: AIR says to check the machine first, GitGuardian says to revoke from a clean machine.
+3. **Rotate from a clean device.** Revoke personal access tokens, OAuth grants, SSH keys and deploy keys. Rotate every repository and organization secret, plus the cloud, registry and Kubernetes credentials that machine or job could read. Do not wait days: the token works for the attacker until you do.
+4. **Delete last.** Remove the workflow step, the planted files on every branch, and the repositories you did not create.
+
+Finding none of these does not prove a machine is clean. If it opened an affected repository with one of these tools, power it off and follow the same steps. GitHub-hosted runners are discarded after the job: for those, go to step 3.
+
+## The fix that would have stopped it
+
+No workflow file stops a stolen token from pushing. These settings make it fail, or make it worth less:
+
+- **A ruleset on the default branch** that requires a reviewed pull request, with no bypass for bots. The step was pushed straight to the default branch.
+- **Required commit pinning.** In your organization's Actions policy, turn on "Require actions to be pinned to a full-length commit SHA". It [covers Actions from your own organization too](https://docs.github.com/en/organizations/managing-organization-settings/disabling-or-limiting-github-actions-for-your-organization), so a step that says `@v1` is not allowed to run.
+- **Secrets in an environment.** A job [cannot read environment secrets](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments) until a required reviewer approves it.
+
+GitHub Actions, before:
+
+~~~yaml
+on: [push]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: example-org/deploy-action@v1
+        env:
+          DEPLOY_PAT: ${{ secrets.DEPLOY_PAT }}   # repository secret, any workflow can ask for it
+~~~
+
+After:
+
+~~~yaml
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production        # the secret lives here, with a required reviewer
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+      - run: ./scripts/deploy.sh
+        env:
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}   # one repository, short expiry
+~~~
+
+GitLab CI, same idea:
+
+~~~yaml
+deploy:
+  image: alpine:3.20
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+  environment: production
+  script:
+    - ./scripts/deploy.sh
+~~~
+
+Keep the deploy variable protected and scoped to `production`, protect the default branch with "Allowed to push: No one", and give `.gitlab-ci.yml` a code owner.
+
+## Key takeaways
+
+- AI Hulud publishes its own Action, `deploy-pipeline-action`, in hijacked accounts and calls it from victims' workflows. Search every branch for it, not only `main`.
+- Do not trust commit dates for this one. Use run history and the account security log.
+- Check the machine before you revoke the token. If `~/.cheopis` or a `gh-token-monitor` file or service exists, power it off first.
+- Then rotate everything that machine or job could read. One owner who only deleted the workflows had the attacker back three days later.
+- An Action from your own account deserves the same review as a stranger's: pin it to a commit.
+- Move deploy tokens out of repository secrets and into an environment with a reviewer, and give them one repository, not all of them.
+- Treat `.claude/`, `.gemini/`, `.cursor/` and `.vscode/tasks.json` as code that runs, and give them a code owner.
+
+## Next steps
+
+- Install the Plumber app to analyze and fix your pipelines: [github.com/apps/plumber-agent](https://github.com/apps/plumber-agent)
+- Scan your pipelines with the open source CLI: [/docs/cli/github](/docs/cli/github)
+- Star [getplumber/plumber](https://github.com/getplumber/plumber)
+- Sources: [AIR, AI Hulud](https://www.air.security/blog-posts/ai-hulud), [GitGuardian, AI Hulud reused GitHub accounts](https://blog.gitguardian.com/ai-hulud-reused-github-accounts/), [GitHub docs, Actions policy for organizations](https://docs.github.com/en/organizations/managing-organization-settings/disabling-or-limiting-github-actions-for-your-organization), [GitHub docs, deployments and environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments), public commit, run and repository records on GitHub (read December 13, 14 and 16, 2026)
