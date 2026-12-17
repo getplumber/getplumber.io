@@ -1,0 +1,227 @@
+---
+title: "One reused key, the Julia ecosystem's CI secrets"
+description: "An old Julia CI sealing key, reused for the ecosystem's CI secrets, leaked through benchmark output and exposed AWS keys, PyPI tokens and a deploy key. What happened, and how to check that your own pipelines are not built the same way."
+draft: false
+authors:
+  - plumber
+pubDate: 2026-12-17
+heroImage: ../julia-ci-secrets-cicd/heroImage.png
+categories:
+  - "News"
+  - "CI/CD"
+  - "Security"
+  - "Supply Chain"
+  - "GitHub Actions"
+  - "GitLab"
+---
+
+On December 16, 2026, the Julia project disclosed a wide-scale compromise of its CI secrets. The base CI sealing key at issue in Julia's May incident had been reused for the ecosystem's CI secrets and leaked in the output of a SciML benchmarks repository. Per the team, Julia's current base CI was not the problem. Behind it: 4 AWS IAM access keys, 2 PyPI publishing tokens, 1 SSH deploy key, 1 Cloudflare R2 access key and the package server's log hashing key. All are revoked.
+
+The project found no tampered package server artifact, the stolen PyPI tokens were never used, and it says users do not need to act. The pipeline lesson is for everyone else: the secrets were long-lived, one key opened all of them, and that key ended up in CI output.
+
+## What happened
+
+![The Julia CI secrets attack path: a sealing key exposed in an earlier incident is reused for ecosystem secrets and leaks in benchmark output, then the unsealed long-lived keys are used against AWS and a deploy key pushes branches with GitHub Actions scripts](../julia-ci-secrets-cicd/attack-path.svg)
+
+**The leak**
+
+- Julia's CI secrets are sealed with what the project calls its "cryptic" infrastructure ([Julia advisory](https://discourse.julialang.org/t/security-advisory-no-user-action-required-wide-scale-compromise-of-ci-secrets/143871)).
+- The sealing key of Julia's base CI was the one at issue in May, in an earlier incident after which the project halted all CI ([June 11 notice](https://discourse.julialang.org/t/psa-all-ci-services-temporarily-halted/137559)). It had been reused for the ecosystem's secrets, along with some AWS credentials, and leaked in the output of the SciML benchmarks repository ([advisory](https://discourse.julialang.org/t/security-advisory-no-user-action-required-wide-scale-compromise-of-ci-secrets/143871)). Per [The Hacker News](https://thehackernews.com/2026/12/hackers-breach-julia-programming.html), the team believed the keys were separate.
+- Julia's base CI itself was not the problem: per a [December 17 follow-up](https://discourse.julialang.org/t/security-advisory-no-user-action-required-wide-scale-compromise-of-ci-secrets/143871/4) from the team, the system put in place after May worked properly to the best of its knowledge, though the attacker did try to probe it. The exposure was in the CI of ecosystem packages that had copied parts of the old design, long-lived secrets included.
+- How it leaked, per [SafeDep](https://safedep.io/blog/julia-sciml-ci-compromise): a benchmark installed Python with Conda during the build. The install failed, and Julia's error message printed the command's whole environment. The job ran on a Buildkite agent that held the keys of the secrets plugin, so they were printed too. The rendered benchmark page, error included, was committed to the public `SciML/SciMLBenchmarksOutput` repository and published on its docs site. The page was removed from the repository's current files in September 2026, but older docs versions and the git history kept it.
+- The alarm came from outside: turbopuffer's security team told the project that an IAM user from Julia's AWS account had tried to access turbopuffer's systems.
+
+**What the attacker did with it**
+
+- Each of the 4 AWS keys shows 154 to 205 attempted API calls in CloudTrail, mostly to collect more data or run inference on AWS Bedrock. The IAM rules were narrowly scoped, and per [The Hacker News](https://thehackernews.com/2026/12/hackers-breach-julia-programming.html) nearly all of the calls failed.
+- The SSH deploy key of the `SciML/SciMLBenchmarksOutput` repository was used to create branches with GitHub Actions scripts and to try to escalate privileges. The project believes that failed, except for one thing: the repository's Codecov upload token was taken.
+- Per [SafeDep](https://safedep.io/blog/julia-sciml-ci-compromise), this happened on December 7: 19 commits on 10 new branches started 21 workflow runs. The workflows read the repository's secrets and tried to assume AWS roles with GitHub OIDC tokens. GitHub shows the pushes under the developer who created the deploy key; SafeDep reports that Julia found no sign that developer's account was compromised.
+- The 2 PyPI tokens could publish `enzyme-ad` and `enzyme-jax`. Logs show they were not used. Per a follow-up in the advisory thread, the Enzyme-JAX team had [moved away from the long-lived token](https://github.com/EnzymeAD/Enzyme-JAX/pull/2516) months earlier, but it had not been revoked until now.
+- The R2 key could in theory overwrite package server artifacts. The logs cannot say whether it was tried, but the stored objects match the upstream S3 copy, and Julia checks every artifact's tree hash before unpacking it.
+
+**The cleanup**
+
+- Every exposed secret is revoked. The project also revoked a GPG key and asked Apple to revoke a code signing certificate, both not revoked before.
+- Side effect: older Julia versions may fail signature checks, and some operating systems may refuse to launch them. The project recommends the latest supported point release.
+- Package server access logs (request IPs and usage statistics) may have been taken. The project cannot rule it out.
+
+## The Plumber take
+
+**One key that opens many secrets is a single point of failure.** Separate sealing keys per scope are a good design. Reusing one key across scopes quietly turned them into one secret, and a leak in a low-stakes benchmarks job reached AWS, PyPI and the package servers.
+
+**A long-lived token is debt with interest.** The Enzyme-JAX team had stopped using its PyPI token months ago. The token still worked. Every static key in a CI secret store is valid until someone remembers to revoke it, and attackers are patient. The Julia advisory says it plainly: move away from long-lived API tokens, and ask vendors for workload identity federation (OIDC).
+
+**CI output is public output.** Benchmark reports, docs builds and coverage uploads feel harmless, so nobody reviews what they publish. Here, one failed install printed the job's environment into a benchmark page, and the page went to a public repository. Error messages are output too. Log masking does not help once a build writes a secret into a file it publishes.
+
+**A deploy key is a door into Actions.** A key that can push branches can push workflow files, and a workflow on any branch can read the repository's secrets unless they sit in an environment limited to protected branches. That is how a deploy key became a stolen Codecov token. In our [State of CI/CD Security 2026](/blog/state-of-cicd-security-2026) research, 54% of projects have over-broad or undeclared workflow permissions: whatever lands on a branch gets what the repository hands out.
+
+What held here deserves credit too: narrow IAM policies turned 4 stolen AWS keys into hundreds of mostly failed calls. If your CI keys had leaked last night, could you say by lunch what each one could reach? That answer should take an hour, not a week.
+
+## Are you exposed?
+
+### The 60-second check
+
+<Aside variant="caution" title="Three quick checks">
+
+**1. As a Julia user**: the project says no action is required. If an older Julia fails a signature check or will not start, update to the latest supported point release ([1.13.5, or the LTS 1.10.14](https://julialang.org/downloads/)).
+
+**2. Long-lived credentials in your pipelines** (repo files, GitHub or GitLab):
+
+~~~bash
+P='aws-(access-key-id|secret-access-key): *\$\{\{|AWS_(ACCESS_KEY_ID|SECRET_ACCESS_KEY): *\$\{\{ *secrets\.|TWINE_PASSWORD:|UV_PUBLISH_TOKEN:|NODE_AUTH_TOKEN:|password: *\$\{\{ *secrets\.'
+grep -rnE "$P" .github/workflows .gitlab-ci.yml 2>/dev/null
+~~~
+
+Each hit is most likely a static key or publishing token that a leak would hand over. Jobs that use OIDC (`role-to-assume`, PyPI trusted publishing) do not match. On GitLab, static AWS keys usually arrive as CI/CD variables named `AWS_ACCESS_KEY_ID` that never appear in the file: check Settings > CI/CD > Variables.
+
+**3. Your pipeline config**: no Plumber control flags this chain today. Check by hand: list your CI secrets (`gh secret list`) and revoke every token the workflows no longer use, starting with publishing tokens left behind after a move to trusted publishing.
+
+</Aside>
+
+### Detailed check
+
+Two questions, in this order:
+
+- **Exposed through Julia**: did you use anything these secrets protected? The project found no tampered package server artifact, and the PyPI tokens were not used. The open question is the package server access logs, which hold request IPs from the past 30 days.
+- **Built the same way**: could one leaked key, or one leaked log, unlock your CI secrets? That is the question this incident should make you ask about your own pipelines.
+
+#### Your files, GitHub or GitLab
+
+~~~bash
+P='aws-(access-key-id|secret-access-key): *\$\{\{|AWS_(ACCESS_KEY_ID|SECRET_ACCESS_KEY): *\$\{\{ *secrets\.|TWINE_PASSWORD:|UV_PUBLISH_TOKEN:|NODE_AUTH_TOKEN:|password: *\$\{\{ *secrets\.'
+grep -rnE "$P" .github/workflows .gitlab-ci.yml 2>/dev/null
+grep -rlE 'secrets\.' .github/workflows 2>/dev/null
+~~~
+
+- The first command lists static AWS keys and PyPI or npm publishing tokens passed to jobs.
+- The second lists every workflow that reads a secret. Each of those secrets is readable by any workflow file pushed to any branch, unless it lives in an environment limited to protected branches.
+
+#### Your published output
+
+If a job publishes what it builds (benchmark reports, docs, coverage, test reports), search that output and its git history for an environment dump. Run this in the repository or folder that holds the published files, not in your source repository:
+
+~~~bash
+P='setenv[(]|BUILDKITE_|AWS_SECRET_ACCESS_KEY|GITHUB_TOKEN|PRIVATE_KEY'
+grep -rlE "$P" .
+git log --all -p | grep -nE "$P" | head -20
+~~~
+
+- A match is a variable name. Open the file: if a value follows the name, treat that secret as leaked.
+- Order matters: rotate the secret first, then remove the output from every published version and from the history. Deleting the page first protects nothing, because the value is already public.
+- Then make the job that publishes output run without secrets in its environment.
+
+#### GitHub Actions
+
+~~~bash
+gh secret list --repo OWNER/REPO
+gh secret list --org ORG
+gh repo deploy-key list --repo OWNER/REPO
+~~~
+
+- Revoke every secret no workflow on your default branch uses, and every publishing token you replaced with trusted publishing.
+- For each deploy key that can write, ask what else it reaches: a key that can push branches can push workflow files, so it can run workflows with your repository's secrets. Where you can, replace it with a GitHub App that gets short-lived tokens for one repository and no permission on workflow files.
+- Look for workflow files that exist only on branches other than your default branch, and for jobs that post to public notification services such as `ntfy.sh` (the service the December 7 workflows used, per SafeDep).
+- Put the secrets that matter in an environment limited to your default branch or release tags, so a workflow on another branch cannot read them.
+- If any job publishes output to a public repository or site (benchmarks, docs, coverage), read what it publishes. Never let a job that handles sealing keys or credentials write public output.
+
+#### GitLab CI
+
+- In Settings > CI/CD > Variables, mark credentials as protected so only protected branches and tags get them, and scope them to an environment.
+- Replace static cloud keys with `id_tokens` and a role trust policy (example below).
+
+#### Cloud accounts
+
+For every IAM user whose key sits in a CI secret store:
+
+~~~bash
+aws iam list-access-keys --user-name <ci-user>
+aws iam get-access-key-last-used --access-key-id <AKIA...>
+~~~
+
+- A key used from an address that is not your CI, or for a service your CI never calls (Bedrock was the target here), is a stolen key: deactivate it, then read its CloudTrail history.
+- Keep CI IAM policies as narrow as Julia's were. It is the reason 4 stolen keys did almost nothing.
+- For every role your CI assumes with OIDC, check the trust policy: the `sub` condition should name one repository, and one branch or environment where you can, never a whole organization or a wildcard. In CloudTrail, look for `AssumeRoleWithWebIdentity` calls from repositories you do not own.
+
+## The fix that would have stopped it
+
+GitHub Actions, before:
+
+~~~yaml
+on: push
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          password: ${{ secrets.PYPI_API_TOKEN }}
+~~~
+
+After:
+
+~~~yaml
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    environment: release   # secrets and the role trust policy limited to main
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::123456789012:role/ci-upload
+          aws-region: us-east-1
+      - uses: pypa/gh-action-pypi-publish@release/v1   # PyPI trusted publishing, no token
+~~~
+
+Then delete the old `AWS_*` and `PYPI_API_TOKEN` secrets and revoke the keys behind them. A credential that lives for one job is not worth stealing from a log.
+
+GitLab CI, same idea:
+
+~~~yaml
+upload:
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  id_tokens:
+    AWS_ID_TOKEN:
+      aud: sts.amazonaws.com
+  script:
+    - >
+      export $(printf "AWS_ACCESS_KEY_ID=%s AWS_SECRET_ACCESS_KEY=%s AWS_SESSION_TOKEN=%s"
+      $(aws sts assume-role-with-web-identity
+      --role-arn "$ROLE_ARN"
+      --role-session-name "gitlab-$CI_PIPELINE_ID"
+      --web-identity-token "$AWS_ID_TOKEN"
+      --duration-seconds 3600
+      --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]'
+      --output text))
+    - aws s3 cp out.json s3://my-bucket/
+~~~
+
+Store `ROLE_ARN` as a plain variable and limit the role's trust policy to your project and default branch.
+
+## Key takeaways
+
+- Julia users do not need to act, per the project. If an older Julia fails a signature check, update to the latest supported point release.
+- No tampered package server artifact was found, and the leaked PyPI tokens for `enzyme-ad` and `enzyme-jax` were not used.
+- Never reuse a key that seals or encrypts CI secrets across pipelines: one leak then opens every one of them.
+- Replace static cloud keys and registry tokens with OIDC: an AWS role and PyPI trusted publishing have nothing long-lived to steal.
+- When you stop using a token, revoke it the same day. A token nobody uses still works for an attacker.
+- Treat what CI publishes (benchmarks, docs, coverage) as public output, error messages included, and keep credentials out of the jobs that write it. If a secret ever lands there, rotate it first, then clean the output and its history.
+- Keep CI IAM policies narrow. It is what turned 4 stolen AWS keys into mostly failed calls here.
+
+## Next steps
+
+- Install the Plumber app to analyze and fix your pipelines: [github.com/apps/plumber-agent](https://github.com/apps/plumber-agent)
+- Scan your pipelines with the open source CLI: [/docs/cli/github](/docs/cli/github)
+- Star [getplumber/plumber](https://github.com/getplumber/plumber)
+- Sources: [Julia security advisory](https://discourse.julialang.org/t/security-advisory-no-user-action-required-wide-scale-compromise-of-ci-secrets/143871), [Julia CI notice of June 11](https://discourse.julialang.org/t/psa-all-ci-services-temporarily-halted/137559), [The Hacker News](https://thehackernews.com/2026/12/hackers-breach-julia-programming.html), [SafeDep](https://safedep.io/blog/julia-sciml-ci-compromise), [Enzyme-JAX PR #2516](https://github.com/EnzymeAD/Enzyme-JAX/pull/2516), [Julia manual downloads and signatures](https://julialang.org/downloads/manual-downloads/)
