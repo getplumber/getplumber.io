@@ -19,6 +19,7 @@
 @import "./mos.css" layer(utilities);
 @import "./markdown-content.css" layer(components);
 @import "./code-frames.css";
+@import "./blog-article.css";
 @import "./buttons.css" layer(components);
 
 /* layer definitions */

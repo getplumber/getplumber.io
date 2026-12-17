@@ -1,0 +1,84 @@
+---
+/**
+ * Testimonial card (Figma Blog-Article1 White, "Quote"): a bordered, 8px-radius card with
+ * a 64px avatar, the 18px quote, then the name and role. Without an avatar the card shows
+ * the initials.
+ * Use in MDX:
+ * <Quote name="Jane Doe" role="Head of Platform, Acme" avatar="/images/jane.jpg">
+ *   Plumber found it in two minutes.
+ * </Quote>
+ */
+interface Props {
+  name: string;
+  role?: string;
+  /** image URL or a path under /public */
+  avatar?: string;
+}
+
+const { name, role, avatar } = Astro.props;
+const initials = name
+  .split(/\s+/)
+  .map((part) => part[0])
+  .slice(0, 2)
+  .join("")
+  .toUpperCase();
+---
+
+<figure class="not-content article-block article-quote">
+  {avatar ? (
+    <img src={avatar} alt="" width="64" height="64" loading="lazy" class="article-quote__avatar" />
+  ) : (
+    <span class="article-quote__avatar article-quote__avatar--initials" aria-hidden="true">
+      {initials}
+    </span>
+  )}
+  <div class="flex min-w-0 flex-col gap-4">
+    <blockquote class="text-foreground text-lg leading-[1.6]">
+      <slot />
+    </blockquote>
+    <figcaption class="flex flex-col gap-1">
+      <span class="text-foreground text-base leading-[1.4] font-medium">{name}</span>
+      {role && <span class="text-muted-foreground text-sm leading-[1.4]">{role}</span>}
+    </figcaption>
+  </div>
+</figure>
+
+<style is:global>
+  .article-quote {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    padding: 1.5rem;
+    border: 1px solid var(--stroke-muted);
+    border-radius: 8px;
+    background-color: var(--background);
+  }
+  @media (min-width: 640px) {
+    .article-quote {
+      flex-direction: row;
+    }
+  }
+  .article-quote__avatar {
+    width: 64px;
+    height: 64px;
+    flex: none;
+    border-radius: 9999px;
+    object-fit: cover;
+  }
+  .article-quote__avatar--initials {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--stroke-muted);
+    background-color: var(--color-tint-10);
+    font-family: var(--font-pixel);
+    font-size: 1.5rem;
+    color: var(--muted-foreground);
+  }
+  .article-quote blockquote > p {
+    margin: 0;
+  }
+  .article-quote blockquote > p + p {
+    margin-top: 0.75rem;
+  }
+</style>

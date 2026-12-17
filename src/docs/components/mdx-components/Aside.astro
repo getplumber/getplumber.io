@@ -31,7 +31,7 @@ if (!icon) {
 ---
 
 {message ? (
-  <div class="docs-aside docs-message not-content my-6 flex items-center justify-center gap-2 rounded-[8px] border p-4">
+  <div class="docs-aside docs-message not-content rounded-r8 my-6 flex flex-wrap items-center justify-center gap-2 border p-4 text-center">
     <Icon name={icon} class="text-primary-500 size-6 shrink-0" />
     <div class="docs-message__text">
       <slot />
@@ -88,9 +88,11 @@ if (!icon) {
   @import "@/styles/tailwind-theme.css" theme(reference);
 
   /* Figma Message: accent at 5% with a 25% stroke, 16px padding, 8px between the 24px pixel
-     shield and the 16/140 Medium #D5D9D9 text (box trimmed to the caps), code in accent with
+     shield and the 16/140 #D5D9D9 text (box trimmed to the caps), code in accent with
      no chip (it outranks the tint chip of .docs-aside code below).
-     Light theme (Docs_White): accent at 12% with a 50% stroke, #2F2F2F text */
+     Light theme (Docs_White): accent at 12% with a 50% stroke, #2F2F2F text.
+     Like the home note banners (review of 2026-12-01): Regular text, centred, and a message
+     too long for one line wraps under the shield as a centred block. */
   .docs-message {
     border-color: var(--note-stroke);
     background-color: var(--note-fill);
@@ -99,7 +101,7 @@ if (!icon) {
     color: #2f2f2f;
     font-size: 1rem;
     line-height: 22px;
-    font-weight: 500;
+    font-weight: 400;
   }
   :root.dark .docs-message__text {
     color: #d5d9d9;

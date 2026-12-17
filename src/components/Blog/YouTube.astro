@@ -1,0 +1,42 @@
+---
+/**
+ * YouTube video (Figma Blog-Article1 White, "Video"): a 16:9 player on the privacy-enhanced
+ * domain (no cookie until the reader plays it), loaded lazily. `id` takes the video id or
+ * any YouTube link.
+ * Use in MDX: <YouTube id="dQw4w9WgXcQ" title="Demo of the GitHub App" />
+ */
+interface Props {
+  id: string;
+  title?: string;
+}
+
+const { id, title = "YouTube video" } = Astro.props;
+
+// accept a bare id, a watch URL, a youtu.be link or an embed URL
+const match = id.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([\w-]{6,})/);
+const videoId = match ? match[1] : id.trim();
+---
+
+<div class="not-content article-block article-video">
+  <iframe
+    src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}`}
+    title={title}
+    loading="lazy"
+    allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+    referrerpolicy="strict-origin-when-cross-origin"
+    allowfullscreen
+  ></iframe>
+</div>
+
+<style is:global>
+  .article-video {
+    aspect-ratio: 1576 / 890;
+    background-color: var(--color-tint-10);
+  }
+  .article-video iframe {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+</style>

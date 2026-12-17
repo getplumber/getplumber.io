@@ -15,19 +15,28 @@ const depth = Math.max(0, heading.depth - minHeadingLevel);
   style={depth > 0 ? `padding-left: ${depth * 1}rem;` : undefined}
 >
   <span class="toc-row__marker" aria-hidden="true"></span>
-  <span>{heading.text}</span>
+  <span class="toc-row__label">{heading.text}</span>
 </a>
 
 <style>
+  /* Figma "On this page" (Docs_White1 2969:21024, same rail on the articles): rows 8px
+     apart (8px above the caps and under the baseline), a 6px square 16px before the 14/1.4
+     label, both in the muted grey (#6D6D6D). The row in
+     view gets the teal square, a Medium label in the foreground and a 2px teal underline
+     8px under the label. */
   .toc-row {
     display: flex;
     align-items: flex-start;
     gap: 1rem;
-    padding: 0.5rem 0;
+    padding-top: 3px;
     font-size: 0.875rem;
     line-height: 1.4;
-    color: var(--faint-foreground);
+    color: var(--muted-foreground);
+    text-decoration: none;
     transition: color 150ms ease;
+  }
+  .toc-row + .toc-row {
+    margin-top: 6px;
   }
   .toc-row:hover {
     color: var(--foreground);
@@ -37,12 +46,22 @@ const depth = Math.max(0, heading.depth - minHeadingLevel);
     height: 6px;
     flex: none;
     margin-top: 0.45rem;
-    background-color: var(--color-tint-25);
+    background-color: var(--muted-foreground);
+    transition: background-color 150ms ease;
+  }
+  .toc-row__label {
+    padding-bottom: 3px;
+    border-bottom: 2px solid transparent;
+    transition: border-color 150ms ease;
   }
   :global(.toc-row.docs-nav__link--sidebar-current) {
     color: var(--foreground);
+    font-weight: 500;
   }
   :global(.toc-row.docs-nav__link--sidebar-current .toc-row__marker) {
     background-color: var(--color-primary-500);
+  }
+  :global(.toc-row.docs-nav__link--sidebar-current .toc-row__label) {
+    border-bottom-color: var(--color-primary-500);
   }
 </style>

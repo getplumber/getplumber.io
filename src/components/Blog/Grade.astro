@@ -1,0 +1,82 @@
+---
+/**
+ * Plumber Score grade badge (Figma Blog-Article1 White, tables and the before / after
+ * card): a ring in the grade colour (full for A, a fifth less per grade) with the pixel
+ * letter in its centre. 28px in text and tables; pass `size` for larger ones.
+ * Use in MDX: <Grade value="A" />
+ */
+type GradeLetter = "A" | "B" | "C" | "D" | "E";
+
+interface Props {
+  value: GradeLetter | Lowercase<GradeLetter>;
+  size?: number;
+  class?: string;
+}
+
+const { value, size = 28, class: className } = Astro.props;
+const grade = String(value).toUpperCase() as GradeLetter;
+const share = { A: 1, B: 0.8, C: 0.6, D: 0.4, E: 0.2 }[grade] ?? 0.2;
+
+const radius = 15;
+const circumference = 2 * Math.PI * radius;
+---
+
+<span
+  class:list={["not-content article-grade", className]}
+  style={`--grade-size: ${size}px; --grade-color: var(--color-grade-${grade.toLowerCase()});`}
+  role="img"
+  aria-label={`Grade ${grade}`}
+>
+  <svg viewBox="0 0 36 36" aria-hidden="true">
+    <circle class="article-grade__track" cx="18" cy="18" r={radius}></circle>
+    <circle
+      class="article-grade__arc"
+      cx="18"
+      cy="18"
+      r={radius}
+      stroke-dasharray={`${(circumference * share).toFixed(2)} ${circumference.toFixed(2)}`}
+      transform="rotate(-90 18 18)"
+    ></circle>
+  </svg>
+  <span class="article-grade__letter" aria-hidden="true">
+    {grade}
+  </span>
+</span>
+
+<style is:global>
+  .article-grade {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--grade-size);
+    height: var(--grade-size);
+    flex: none;
+    vertical-align: middle;
+  }
+  .article-grade svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .article-grade circle {
+    fill: none;
+    stroke-width: 3;
+  }
+  .article-grade__track {
+    stroke: color-mix(in srgb, var(--grade-color) 25%, transparent);
+  }
+  .article-grade__arc {
+    stroke: var(--grade-color);
+  }
+  .article-grade__letter {
+    position: relative;
+    font-family: var(--font-pixel);
+    font-size: calc(var(--grade-size) * 0.72);
+    line-height: 1;
+    /* the pixel font leaves a blank column after the glyph and sits low in its box */
+    translate: 0.04em -0.04em;
+    color: var(--foreground);
+  }
+</style>

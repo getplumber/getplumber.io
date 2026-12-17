@@ -1,0 +1,55 @@
+---
+/**
+ * "Before / after" score card (Figma Blog-Article1 White, "Score badge"): a tinted band
+ * holding a card with two 64px grade rings, a pixel chevron between them, and a label.
+ * Use in MDX: <ScoreChange from="E" to="A" />
+ */
+import { Icon } from "astro-icon/components";
+
+import Grade from "./Grade.astro";
+
+type GradeLetter = "A" | "B" | "C" | "D" | "E";
+
+interface Props {
+  from: GradeLetter;
+  to: GradeLetter;
+  title?: string;
+  caption?: string;
+}
+
+const { from, to, title = "Plumber Score", caption = "before / after" } = Astro.props;
+---
+
+<div class="not-content article-block article-score-change">
+  <div class="article-score-change__card">
+    <Grade value={from} size={64} />
+    <Icon name="pixel/chevron" class="chevron-lg text-muted-foreground" aria-hidden="true" />
+    <Grade value={to} size={64} />
+    <div class="flex flex-col gap-3 pl-2.5">
+      <p class="text-foreground text-base leading-[1.15] font-medium">{title}</p>
+      <p class="subtitle-pixel text-muted-foreground">{caption}</p>
+    </div>
+  </div>
+</div>
+
+<style is:global>
+  .article-score-change {
+    display: flex;
+    justify-content: center;
+    padding: 2rem 1rem;
+    border: 1px solid var(--stroke-muted);
+    background-color: var(--color-tint-5);
+  }
+  .article-score-change__card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 1.25rem;
+    width: 100%;
+    max-width: 390px;
+    padding: 1.5rem;
+    border: 1px solid var(--stroke-muted);
+    background-color: var(--background);
+  }
+</style>

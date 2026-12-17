@@ -1,0 +1,62 @@
+---
+/**
+ * Embedded LinkedIn post (Figma Blog-Article1 White, "Social embeds"): a tinted, bordered,
+ * 8px-radius card holding LinkedIn's official embed, loaded lazily. Put two in <Columns>
+ * to show them side by side.
+ * `url` takes the embed link LinkedIn gives under "Embed this post" (or the iframe's src),
+ * or the post's urn (urn:li:share:..., urn:li:activity:..., urn:li:ugcPost:...).
+ * Use in MDX: <LinkedInPost url="urn:li:share:7300000000000000000" />
+ */
+interface Props {
+  url: string;
+  title?: string;
+  height?: number;
+}
+
+const { url, title = "LinkedIn post", height = 520 } = Astro.props;
+
+const urn = url.match(/urn:li:(?:share|activity|ugcPost):\d+/)?.[0];
+const src = urn ? `https://www.linkedin.com/embed/feed/update/${urn}` : undefined;
+---
+
+<div class="not-content article-block article-linkedin">
+  <p class="article-linkedin__tag subtitle-pixel text-muted-foreground">LinkedIn</p>
+  {src ? (
+    <iframe src={src} title={title} height={height} loading="lazy" allowfullscreen />
+  ) : (
+    <p class="text-foreground text-sm leading-[1.4]">
+      <a href={url} target="_blank" rel="noopener noreferrer">
+        View the post on LinkedIn
+      </a>
+    </p>
+  )}
+</div>
+
+<style is:global>
+  .article-linkedin {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    padding: 1.5rem;
+    border: 1px solid var(--stroke-muted);
+    border-radius: 8px;
+    background-color: rgb(141 149 150 / 0.05);
+  }
+  .article-linkedin__tag {
+    align-self: flex-start;
+    padding: 0.75rem;
+    border: 1px solid var(--stroke-muted);
+  }
+  .article-linkedin iframe {
+    display: block;
+    width: 100%;
+    border: 0;
+    background-color: #fff;
+  }
+  .article-linkedin a {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: var(--color-primary-500);
+    text-underline-offset: 3px;
+  }
+</style>

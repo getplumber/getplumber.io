@@ -1,0 +1,155 @@
+---
+/**
+ * Photo gallery (Figma Blog-Article1 White, "Gallery"): for event photos. The first image
+ * is larger (520 x 394 next to two 256 x 193 on the 784px column, 8px apart); the next
+ * ones follow in rows of three. A click opens the photo with its caption, which is the
+ * image's alt text. Put images inside.
+ * Use in MDX:
+ * <Gallery>
+ *   ![The booth on day one](./booth.jpg)
+ *   ![Talk in the main room](./talk.jpg)
+ *   ![Team dinner](./dinner.jpg)
+ * </Gallery>
+ */
+---
+
+<div class="not-content article-block article-gallery" data-gallery>
+  <slot />
+</div>
+
+<dialog class="article-lightbox" data-gallery-dialog aria-label="Photo">
+  <button type="button" class="article-lightbox__close pixel-label-sm" data-gallery-close>
+    Close
+  </button>
+  <figure>
+    <img alt="" data-gallery-image />
+    <figcaption data-gallery-caption></figcaption>
+  </figure>
+</dialog>
+
+<script>
+  function initGalleries() {
+    document.querySelectorAll<HTMLElement>("[data-gallery]").forEach((gallery) => {
+      if (gallery.dataset.ready === "true") return;
+      gallery.dataset.ready = "true";
+
+      const dialog = gallery.nextElementSibling;
+      if (!(dialog instanceof HTMLDialogElement)) return;
+      const image = dialog.querySelector<HTMLImageElement>("[data-gallery-image]");
+      const caption = dialog.querySelector<HTMLElement>("[data-gallery-caption]");
+
+      gallery.querySelectorAll("img").forEach((thumb) => {
+        thumb.tabIndex = 0;
+        thumb.setAttribute("role", "button");
+        const open = () => {
+          if (!image || !caption) return;
+          image.src = thumb.currentSrc || thumb.src;
+          image.alt = thumb.alt;
+          caption.textContent = thumb.alt;
+          dialog.showModal();
+        };
+        thumb.addEventListener("click", open);
+        thumb.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            open();
+          }
+        });
+      });
+
+      // a click on the backdrop (the dialog itself) or on the button closes it
+      dialog.addEventListener("click", (event) => {
+        const target = event.target as HTMLElement;
+        if (target === dialog || target.closest("[data-gallery-close]")) dialog.close();
+      });
+    });
+  }
+
+  initGalleries();
+  document.addEventListener("astro:after-swap", initGalleries);
+</script>
+
+<style is:global>
+  .article-gallery {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  /* MDX wraps the images in paragraphs: let the images be the grid items */
+  .article-gallery p {
+    display: contents;
+  }
+  .article-gallery img {
+    width: 100%;
+    height: 100%;
+    aspect-ratio: 256 / 193;
+    object-fit: cover;
+    cursor: zoom-in;
+    background-color: var(--color-tint-25);
+  }
+  .article-gallery img:first-of-type {
+    grid-column: 1 / -1;
+    aspect-ratio: 520 / 394;
+  }
+  .article-gallery img:focus-visible {
+    outline: 2px solid var(--color-primary-500);
+    outline-offset: 2px;
+  }
+  @media (min-width: 640px) {
+    /* 98 columns of the 784px design: 65 for the large image, 32 for a small one */
+    .article-gallery {
+      grid-template-columns: 520fr 256fr 256fr;
+    }
+    .article-gallery img:first-of-type {
+      grid-column: 1;
+      grid-row: span 2;
+      aspect-ratio: auto;
+    }
+    .article-gallery:has(img:nth-of-type(2)) {
+      grid-template-columns: 520fr 256fr;
+    }
+    .article-gallery:has(img:nth-of-type(4)) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .article-gallery:has(img:nth-of-type(4)) img:first-of-type {
+      grid-column: span 2;
+    }
+  }
+
+  .article-lightbox {
+    max-width: min(1096px, calc(100vw - 2rem));
+    max-height: calc(100vh - 2rem);
+    margin: auto;
+    padding: 1rem;
+    border: 1px solid var(--stroke-muted);
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+  .article-lightbox::backdrop {
+    background-color: rgb(12 12 12 / 0.8);
+  }
+  .article-lightbox figure {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin: 0;
+  }
+  .article-lightbox img {
+    max-width: 100%;
+    max-height: calc(100vh - 9rem);
+    object-fit: contain;
+  }
+  .article-lightbox figcaption {
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: var(--muted-foreground);
+  }
+  .article-lightbox__close {
+    display: block;
+    margin: 0 0 0.75rem auto;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--button-stroke);
+    color: var(--foreground);
+    cursor: pointer;
+  }
+</style>

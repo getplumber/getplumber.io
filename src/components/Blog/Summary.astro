@@ -1,0 +1,58 @@
+---
+/**
+ * Summary box (Figma Blog-Article1 White, "Summary"): a teal-tinted, 8px-radius box with
+ * a pixel title and label / value rows separated by teal rules.
+ * Use in MDX:
+ * <Summary items={[{ label: "Scope", value: "412 repositories" }]} />
+ */
+interface Props {
+  title?: string;
+  items: { label: string; value: string }[];
+}
+
+const { title = "Summary", items = [] } = Astro.props;
+---
+
+<div class="not-content article-block article-summary">
+  <p class="pixel-label text-foreground flex items-center gap-2 py-6">
+    <span class="bg-primary-500 size-[5px] flex-none" aria-hidden="true"></span>
+    {title}
+  </p>
+  <dl>
+    {items.map((item) => (
+      <div class="article-summary__row">
+        <dt class="subtitle-pixel text-muted-foreground">{item.label}</dt>
+        <dd class="text-foreground text-sm leading-[1.4]">{item.value}</dd>
+      </div>
+    ))}
+  </dl>
+</div>
+
+<style is:global>
+  .article-summary {
+    padding-inline: 1.5rem;
+    border: 1px solid rgb(9 195 195 / 0.25);
+    border-radius: 8px;
+    background-color: var(--note-fill);
+  }
+  .article-summary__row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding-block: 1.5rem;
+    border-top: 1px solid rgb(9 195 195 / 0.25);
+  }
+  .article-summary__row dt {
+    padding-top: 0.35rem;
+  }
+  @media (min-width: 640px) {
+    .article-summary__row {
+      flex-direction: row;
+      gap: 1.5rem;
+    }
+    .article-summary__row dt {
+      width: 120px;
+      flex: none;
+    }
+  }
+</style>

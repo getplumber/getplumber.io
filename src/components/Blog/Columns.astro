@@ -1,0 +1,28 @@
+---
+/**
+ * Two blocks side by side (Figma Blog-Article1 White, "Dangerous vs. safer" and the embed
+ * pairs): equal columns 16px apart, stacked below md. Put <Column> blocks inside.
+ * Use in MDX:
+ * <Columns>
+ *   <Column label="Dangerous"> ...code block... </Column>
+ *   <Column label="Safer"> ...code block... </Column>
+ * </Columns>
+ */
+---
+
+<div class="article-block article-columns">
+  <slot />
+</div>
+
+<style is:global>
+  .article-columns {
+    display: grid;
+    gap: 1rem;
+  }
+  @media (min-width: 768px) {
+    .article-columns {
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+    }
+  }
+</style>

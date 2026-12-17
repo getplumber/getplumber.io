@@ -119,13 +119,16 @@ import { Image } from "astro:assets";
     color: var(--color-base-950);
   }
 
-  /* open: solid #5C6262 rules on top and bottom, white name, grey role, light-grey bio,
-     portrait on the right */
+  /* open: white name, grey role, light-grey bio, portrait on the right. The rules keep the
+     closed rows' 1px tint (review of 2026-12-01: the solid rules on top and bottom met the
+     next row's rule and read thicker once a member opened); the last member closes the
+     list with one more */
   .about-member.is-open {
     cursor: pointer;
-    border-top-color: var(--dim-foreground);
-    border-bottom: 1px solid var(--dim-foreground);
     row-gap: 24px;
+  }
+  .about-member.is-open:last-child {
+    border-bottom: 1px solid var(--color-tint-25);
   }
   .about-member.is-open .about-member__name {
     color: var(--foreground);
