@@ -1,6 +1,6 @@
 ---
-title: "One reused key, every Julia CI secret"
-description: "A Julia CI sealing key, reused for the wider ecosystem, leaked through benchmark output and exposed AWS keys, PyPI tokens and a deploy key. What happened, and how to check that your own pipelines are not built the same way."
+title: "One reused key, the Julia ecosystem's CI secrets"
+description: "An old Julia CI sealing key, reused for the ecosystem's CI secrets, leaked through benchmark output and exposed AWS keys, PyPI tokens and a deploy key. What happened, and how to check that your own pipelines are not built the same way."
 draft: false
 authors:
   - plumber
@@ -15,7 +15,7 @@ categories:
   - "GitLab"
 ---
 
-On December 16, 2026, the Julia project disclosed a wide-scale compromise of its CI secrets. One key, used to seal the secrets of Julia's base CI, had been reused for the wider Julia ecosystem and leaked in the output of a SciML benchmarks repository. Behind it: 4 AWS IAM access keys, 2 PyPI publishing tokens, 1 SSH deploy key, 1 Cloudflare R2 access key and the package server's log hashing key. All are revoked.
+On December 16, 2026, the Julia project disclosed a wide-scale compromise of its CI secrets. The base CI sealing key at issue in Julia's May incident had been reused for the ecosystem's CI secrets and leaked in the output of a SciML benchmarks repository. Per the team, Julia's current base CI was not the problem. Behind it: 4 AWS IAM access keys, 2 PyPI publishing tokens, 1 SSH deploy key, 1 Cloudflare R2 access key and the package server's log hashing key. All are revoked.
 
 The project found no tampered package server artifact, the stolen PyPI tokens were never used, and it says users do not need to act. The pipeline lesson is for everyone else: the secrets were long-lived, one key opened all of them, and that key ended up in CI output.
 
@@ -27,6 +27,7 @@ The project found no tampered package server artifact, the stolen PyPI tokens we
 
 - Julia's CI secrets are sealed with what the project calls its "cryptic" infrastructure ([Julia advisory](https://discourse.julialang.org/t/security-advisory-no-user-action-required-wide-scale-compromise-of-ci-secrets/143871)).
 - The sealing key of Julia's base CI was the one at issue in May, in an earlier incident after which the project halted all CI ([June 11 notice](https://discourse.julialang.org/t/psa-all-ci-services-temporarily-halted/137559)). It had been reused for the ecosystem's secrets, along with some AWS credentials, and leaked in the output of the SciML benchmarks repository ([advisory](https://discourse.julialang.org/t/security-advisory-no-user-action-required-wide-scale-compromise-of-ci-secrets/143871)). Per [The Hacker News](https://thehackernews.com/2026/12/hackers-breach-julia-programming.html), the team believed the keys were separate.
+- Julia's base CI itself was not the problem: per a [December 17 follow-up](https://discourse.julialang.org/t/security-advisory-no-user-action-required-wide-scale-compromise-of-ci-secrets/143871/4) from the team, the system put in place after May worked properly to the best of its knowledge, though the attacker did try to probe it. The exposure was in the CI of ecosystem packages that had copied parts of the old design, long-lived secrets included.
 - The alarm came from outside: turbopuffer's security team told the project that an IAM user from Julia's AWS account had tried to access turbopuffer's systems.
 
 **What the attacker did with it**
@@ -44,7 +45,7 @@ The project found no tampered package server artifact, the stolen PyPI tokens we
 
 ## The Plumber take
 
-**One key that opens every secret is a single point of failure.** Separate sealing keys per scope are a good design. Reusing one key across scopes quietly turned them into one secret, and a leak in a low-stakes benchmarks job reached AWS, PyPI and the package servers.
+**One key that opens many secrets is a single point of failure.** Separate sealing keys per scope are a good design. Reusing one key across scopes quietly turned them into one secret, and a leak in a low-stakes benchmarks job reached AWS, PyPI and the package servers.
 
 **A long-lived token is debt with interest.** The Enzyme-JAX team had stopped using its PyPI token months ago. The token still worked. Every static key in a CI secret store is valid until someone remembers to revoke it, and attackers are patient. The Julia advisory says it plainly: move away from long-lived API tokens, and ask vendors for workload identity federation (OIDC).
 
