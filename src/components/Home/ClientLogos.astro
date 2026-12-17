@@ -12,64 +12,121 @@
  * for reduced motion get the strips at rest. Below md the label sits above its strip.
  *
  * The Figma frame repeats every logo on both rows (the designer could not tell companies
- * from projects): the split below is ours. Edit the two lists to move or add a logo.
+ * from projects) and holds them as pasted screenshots, not vectors: the split and the files
+ * below are ours. Edit the two lists to move or add a logo.
  *
- * The logo files were made for the dark site. `tone` says how to draw each on both themes:
- * "white" files are white on transparent (drawn in the foreground colour on the light
- * theme), "paper" files are dark on an opaque white ground (blended into the page), and
- * `wordmarkFrom` marks where the white wordmark starts in a file whose symbol keeps its
- * colours (Lightpanda).
+ * Every logo is drawn in one colour. `tone` says how: "white" files are white (or light
+ * greys) on transparent, shown as they are on the dark theme and inverted on the light one;
+ * "paper" files are dark on an opaque white ground, blended into the page.
+ *
+ * The open-source projects are the adopters listed in the README of getplumber/plumber
+ * (organisations without a repository there are left out). Their marks are the README's
+ * avatars turned into white marks, with the project name set beside them (`name: false`
+ * when the mark already spells it).
  */
-import bunkerweb from "@assets/images/clients/bunkerweb.png";
 import dassault from "@assets/images/clients/dassault-systemes.png";
 import educationNationale from "@assets/images/clients/education-nationale.png";
-import lightpanda from "@assets/images/clients/lightpanda.svg";
+import liberation from "@assets/images/clients/liberation.svg";
+import metanext from "@assets/images/clients/metanext.svg";
+import nse from "@assets/images/clients/nse.svg";
+import numspot from "@assets/images/clients/numspot.svg";
+import pmu from "@assets/images/clients/pmu.png";
+import bat from "@assets/images/clients/projects/bat.png";
+import bunkerity from "@assets/images/clients/projects/bunkerity.png";
+import clashNyanpasu from "@assets/images/clients/projects/clash-nyanpasu.png";
+import codecentric from "@assets/images/clients/projects/codecentric.png";
+import delve from "@assets/images/clients/projects/delve.png";
+import duplicati from "@assets/images/clients/projects/duplicati.png";
+import espressif from "@assets/images/clients/projects/espressif.png";
+import intuitem from "@assets/images/clients/projects/intuitem.png";
+import invokeai from "@assets/images/clients/projects/invokeai.png";
+import lightpanda from "@assets/images/clients/projects/lightpanda.png";
+import nginxUi from "@assets/images/clients/projects/nginx-ui.png";
+import plantuml from "@assets/images/clients/projects/plantuml.png";
+import resty from "@assets/images/clients/projects/resty.png";
+import stellarium from "@assets/images/clients/projects/stellarium.png";
 import telstra from "@assets/images/clients/telstra.png";
 import toptal from "@assets/images/clients/toptal.png";
 import { Image } from "astro:assets";
 
-/** width at the 24px display height */
 interface Logo {
   name: string;
   src: ImageMetadata;
-  width: number;
-  tone?: "white" | "paper";
-  wordmarkFrom?: number;
+  tone: "white" | "paper";
+  /** display height, 24px unless the mark needs room (a tall symbol around a small name) */
+  height?: number;
+  /** set the name beside the mark (open-source projects) */
+  label?: boolean;
 }
+
+const project = (name: string, src: ImageMetadata, label = true): Logo => ({
+  name,
+  src,
+  tone: "white",
+  label,
+});
 
 const rows: { label: string; logos: Logo[] }[] = [
   {
     label: "Companies",
     logos: [
-      { name: "Dassault Systèmes", src: dassault, width: 86, tone: "white" },
-      { name: "Telstra", src: telstra, width: 86, tone: "white" },
-      { name: "Toptal", src: toptal, width: 80, tone: "white" },
-      {
-        name: "Ministère de l'Éducation nationale",
-        src: educationNationale,
-        width: 31,
-        tone: "paper",
-      },
+      { name: "Dassault Systèmes", src: dassault, tone: "white" },
+      { name: "Telstra", src: telstra, tone: "white" },
+      { name: "Toptal", src: toptal, tone: "white" },
+      { name: "Ministère de l'Éducation nationale", src: educationNationale, tone: "paper" },
+      { name: "PMU", src: pmu, tone: "white", height: 30 },
+      { name: "NumSpot", src: numspot, tone: "white" },
+      { name: "Libération", src: liberation, tone: "white", height: 36 },
+      { name: "NSE", src: nse, tone: "white" },
+      { name: "Metanext", src: metanext, tone: "white" },
     ],
   },
   {
     label: "Open-source projects",
     logos: [
-      { name: "Lightpanda", src: lightpanda, width: 94, wordmarkFrom: 32 },
-      { name: "BunkerWeb", src: bunkerweb, width: 86, tone: "white" },
+      project("bat", bat),
+      project("Lightpanda", lightpanda),
+      project("InvokeAI", invokeai),
+      project("Delve", delve),
+      project("Espressif", espressif),
+      project("Duplicati", duplicati),
+      project("PlantUML", plantuml),
+      project("Clash Nyanpasu", clashNyanpasu),
+      project("codecentric", codecentric),
+      project("nginx-ui", nginxUi),
+      project("Resty", resty, false),
+      project("Bunkerity", bunkerity),
+      project("Stellarium", stellarium),
+      project("intuitem", intuitem),
     ],
   },
 ];
 
+const GAP = 90;
 /** one half of a track must be wider than the widest strip we show (about 1650px) */
 const MIN_HALF_WIDTH = 1700;
-const GAP = 90;
-const repeats = (logos: { width: number }[]) =>
-  Math.ceil(MIN_HALF_WIDTH / logos.reduce((sum, logo) => sum + logo.width + GAP, 0));
+/** marquee speed in px per second, the same on both rows whatever their length */
+const SPEED = 45;
+
+const heightOf = (logo: Logo) => logo.height ?? 24;
+const widthOf = (logo: Logo) => Math.round((logo.src.width / logo.src.height) * heightOf(logo));
+/** rough width of a cell: the mark, plus its name at about 9px a letter */
+const cellWidth = (logo: Logo) =>
+  widthOf(logo) + (logo.label ? 10 + logo.name.length * 9 : 0) + GAP;
+
+const tracks = rows.map((row) => {
+  const width = row.logos.reduce((sum, logo) => sum + cellWidth(logo), 0);
+  const repeats = Math.ceil(MIN_HALF_WIDTH / width);
+  return {
+    ...row,
+    cells: Array.from({ length: repeats }, () => row.logos).flat(),
+    duration: Math.round((width * repeats) / SPEED),
+  };
+});
 ---
 
 <section class="client-logos" aria-label="Teams using Plumber">
-  {rows.map((row) => (
+  {tracks.map((row) => (
     <div class="client-logos__row">
       <div class="client-logos__label">
         <span class="client-logos__square" aria-hidden="true" />
@@ -81,33 +138,23 @@ const repeats = (logos: { width: number }[]) =>
         ))}
       </ul>
       <div class="client-logos__strip" aria-hidden="true">
-        <div class="client-logos__track">
+        <div class="client-logos__track" style={`animation-duration: ${row.duration}s`}>
           {[0, 1].map(() => (
             <ul class="client-logos__list">
-              {Array.from({ length: repeats(row.logos) }, () => row.logos)
-                .flat()
-                .map((logo) => (
-                  <li>
-                    {logo.wordmarkFrom ? (
-                      <span
-                        class="client-logos__split"
-                        style={`--logo: url(${logo.src.src}); --logo-width: ${logo.width}px; --logo-cut: ${logo.wordmarkFrom}px;`}
-                      >
-                        <i />
-                        <i class="client-logos__logo--white" />
-                      </span>
-                    ) : (
-                      <Image
-                        src={logo.src}
-                        alt=""
-                        width={logo.width}
-                        height={24}
-                        densities={[1, 2, 3]}
-                        class:list={["h-6 w-auto", logo.tone && `client-logos__logo--${logo.tone}`]}
-                      />
-                    )}
-                  </li>
-                ))}
+              {row.cells.map((logo) => (
+                <li class="client-logos__cell">
+                  <Image
+                    src={logo.src}
+                    alt=""
+                    width={widthOf(logo)}
+                    height={heightOf(logo)}
+                    densities={[1, 2, 3]}
+                    class:list={["w-auto flex-none", `client-logos__logo--${logo.tone}`]}
+                    style={`height: ${heightOf(logo)}px`}
+                  />
+                  {logo.label && <span class="client-logos__name">{logo.name}</span>}
+                </li>
+              ))}
             </ul>
           ))}
         </div>
@@ -198,12 +245,27 @@ const repeats = (logos: { width: number }[]) =>
     gap: 90px;
     padding-right: 90px;
   }
-  .client-logos__list > li {
+  .client-logos__cell {
     flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
   }
-  /* white files: black at 85% on the light theme, as they are on the dark one */
+  .client-logos__name {
+    font-size: 1rem;
+    font-weight: 500;
+    line-height: 1.5;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    color: var(--foreground);
+    opacity: 0.85;
+  }
+  :global(.dark) .client-logos__name {
+    opacity: 1;
+  }
+  /* white files: inverted to black at 85% on the light theme, as they are on the dark one */
   .client-logos :global(.client-logos__logo--white) {
-    filter: brightness(0);
+    filter: invert(1);
     opacity: 0.85;
   }
   :global(.dark) .client-logos :global(.client-logos__logo--white) {
@@ -217,19 +279,6 @@ const repeats = (logos: { width: number }[]) =>
   :global(.dark) .client-logos :global(.client-logos__logo--paper) {
     filter: grayscale(1) invert(1);
     mix-blend-mode: screen;
-  }
-  /* a symbol in its own colours, then the white wordmark from --logo-cut on */
-  .client-logos__split {
-    display: flex;
-    height: 24px;
-  }
-  .client-logos__split i {
-    width: var(--logo-cut);
-    background: var(--logo) 0 0 / var(--logo-width) 24px no-repeat;
-  }
-  .client-logos__split i + i {
-    width: calc(var(--logo-width) - var(--logo-cut));
-    background-position: calc(-1 * var(--logo-cut)) 0;
   }
   @keyframes client-logos-scroll {
     to {
