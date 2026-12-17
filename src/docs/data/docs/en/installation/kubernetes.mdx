@@ -15,7 +15,7 @@ This page describes how to run a self-managed instance of the Plumber Platform o
 On top of the [common requirements](/docs/installation#-requirements) (GitLab version, network
 access, DNS), this method needs:
 
-- **A PostgreSQL instance** (or let the chart deploy PostgreSQL 18 for you)
+- **A PostgreSQL instance**, version 15 or later (or let the chart deploy PostgreSQL 18 for you)
 - **A Redis instance** (or let the chart deploy Redis 8.4 for you)
 - A Kubernetes cluster with:
   - One ingress controller (e.g. [Nginx](https://artifacthub.io/packages/helm/ingress-nginx/ingress-nginx) or [Traefik](https://artifacthub.io/packages/helm/traefik/traefik))
@@ -206,6 +206,8 @@ and always move together: leave `front.tag` and `backend.tag` out of your values
    ```
 
    **Option B: Use an external PostgreSQL**
+
+   The Platform requires PostgreSQL 15 or later and stops at startup on an older server, before changing anything.
 
    ```yaml
    postgresql:
