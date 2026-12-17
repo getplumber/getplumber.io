@@ -1243,21 +1243,23 @@ gitlab:
 
 Compares the project's merge request settings with the expectations you set, for exact equality. Raises [ISSUE-506](/docs/use-plumber/issues/ISSUE-506) (medium). A field you leave out is not checked.
 
-| Field | Default | Expects |
+The fields follow GitLab's own page (Settings > Merge requests), in its order and with its names: the merge method, the merge options, squash commits when merging, then the merge checks.
+
+| Field | Default | GitLab setting |
 |---|---|---|
 | `enabled` | `false` | Turns the control on. |
-| `mergeMethod` | unset | The merge method: `merge`, `ff` or `rebase_merge`. |
-| `squashOption` | unset | The squash setting: `never`, `always`, `default_on` or `default_off`. |
-| `mergePipelinesEnabled` | unset | The "merged results pipelines" setting. <Badge text="GitLab Premium" variant="note" /> |
-| `mergeTrainsEnabled` | unset | The "merge trains" setting. <Badge text="GitLab Premium" variant="note" /> |
-| `allowMergeOnSkippedPipeline` | unset | The "allow merge when the pipeline is skipped" setting. |
-| `resolveOutdatedDiffDiscussions` | unset | The "automatically resolve outdated diff discussions" setting. |
-| `printingMergeRequestLinkEnabled` | unset | The "show the merge request link when pushing" setting. |
-| `removeSourceBranchAfterMerge` | unset | The "delete source branch after merge" default. |
-| `pipelinesMustSucceed` | unset | The "Pipelines must succeed" merge check. Available on every GitLab tier. |
-| `allThreadsMustBeResolved` | unset | The "All threads must be resolved" merge check. Available on every GitLab tier. |
+| `mergeMethod` | unset | **Merge method**: `merge` (Merge commit), `rebase_merge` (Merge commit with semi-linear history) or `ff` (Fast-forward merge). |
+| `mergePipelinesEnabled` | unset | **Enable merged results pipelines**. <Badge text="GitLab Premium" variant="note" /> |
+| `mergeTrainsEnabled` | unset | **Enable merge trains**. <Badge text="GitLab Premium" variant="note" /> |
+| `resolveOutdatedDiffDiscussions` | unset | **Automatically resolve merge request diff threads when they become outdated**. |
+| `printingMergeRequestLinkEnabled` | unset | **Show link to create or view a merge request when pushing from the command line**. |
+| `removeSourceBranchAfterMerge` | unset | **Enable "Delete source branch" option by default**. |
+| `squashOption` | unset | **Squash commits when merging**: `never` (Do not allow), `default_off` (Allow), `default_on` (Encourage) or `always` (Require). |
+| `pipelinesMustSucceed` | unset | **Pipelines must succeed**. Available on every GitLab tier. |
+| `allowMergeOnSkippedPipeline` | unset | **Skipped pipelines are considered successful**. |
+| `allThreadsMustBeResolved` | unset | **All threads must be resolved**. Available on every GitLab tier. |
 
-The finding names each deviating setting with GitLab's label, for example `Pipelines must succeed is disabled (expected enabled)`. With a Plumber Platform that does not serve one of these two settings yet, that setting is left out of the comparison and the others are checked as usual: a deviation on another setting is still reported. When nothing deviates and an expected merge check could not be read, the control reports not evaluable (`snapshot_lacks_merge_gates`) instead of a pass, until the platform is updated.
+The finding lists the deviating settings in the same order, each with GitLab's label and option names, for example `Merge method: "Fast-forward merge" (expected "Merge commit with semi-linear history")` or `Pipelines must succeed: disabled (expected enabled)`. With a Plumber Platform that does not serve one of the two merge checks yet (`pipelinesMustSucceed`, `allThreadsMustBeResolved`), that setting is left out of the comparison and the others are checked as usual: a deviation on another setting is still reported. When nothing deviates and an expected merge check could not be read, the control reports not evaluable (`snapshot_lacks_merge_gates`) instead of a pass, until the platform is updated.
 
 ```yaml
 gitlab:
@@ -1265,10 +1267,10 @@ gitlab:
     mergeRequestSettingsMustBeCompliant:
       enabled: true
       mergeMethod: ff
-      squashOption: default_on
-      allowMergeOnSkippedPipeline: false
       removeSourceBranchAfterMerge: true
+      squashOption: default_on
       pipelinesMustSucceed: true
+      allowMergeOnSkippedPipeline: false
       allThreadsMustBeResolved: true
 ```
 
