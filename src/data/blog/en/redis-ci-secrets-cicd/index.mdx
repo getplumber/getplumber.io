@@ -1,0 +1,224 @@
+---
+title: "One side branch put Redis's CI secrets at risk"
+description: "On December 14, two Redis engineers' GitHub accounts pushed a secret-dumping workflow to a throwaway branch in nine Redis repositories, and Redis has since revoked its package signing key. What to change if you install Redis from packages.redis.io, and how to check that a side branch cannot do this to you."
+draft: false
+authors:
+  - plumber
+pubDate: 2026-12-16
+heroImage: ./heroImage.png
+categories:
+  - "News"
+  - "CI/CD"
+  - "Security"
+  - "Supply Chain"
+  - "GitHub Actions"
+  - "GitLab"
+---
+
+On December 14, 2026, between 18:45 and 19:00 UTC, the GitHub accounts of two Redis engineers created a branch named `i27620-secret-audit-20261215` in Redis repositories, pushed a short workflow to it, and deleted it minutes later. Per [Aikido](https://www.aikido.dev/blog/redis-github-accounts-compromised) and [StepSecurity](https://www.stepsecurity.io/blog/redis-ci-account-compromise-timeline), the workflow went to nine Redis repositories, including RediSearch, RedisJSON and RedisTimeSeries, the modules that ship in Redis 8 and Redis Stack. A tenth, the Redis Cloud Terraform provider, saw only the branch.
+
+The workflow never touched a default branch and needed no pull request. It was built to run on a push to its own branch and read every secret the repository hands to a workflow. On December 16, [Redis confirmed](https://redis.io/blog/security-incident-redis-development-systems-122026/) that an attacker used compromised GitHub tokens to add malicious workflows to public and internal Redis repositories, that the workflows ran in internal repositories and exposed a limited number of credentials, and that the attacker also took 8.4 MB of backup data from 26 entry-level Redis databases. Redis has revoked the key that signed the packages on packages.redis.io and re-signed all existing package versions with new keys: if you install Redis from there, you have a key to replace. On December 17, Redis closed its release review: the attacker "did not modify, replace, or publish any Redis software", and that key is the only thing customers need to change. The pipeline was the door, and what the attacker was after was the keys behind it.
+
+## What happened
+
+![The Redis attack path, step by step: two engineers' accounts push a workflow to a throwaway branch, the workflow reads every repository secret, the secrets are at risk until rotated, then the same five steps inside your own GitHub organization, from one account with write access to a secret dump](./attack-path.svg)
+
+**How the attacker got in** (per Redis)
+
+- December 13: the attacker gained access to a service Redis uses to manage software test results, and later that day used a compromised access key to read stored credentials.
+- December 14: the attacker used compromised GitHub tokens to add the workflows and ran unauthorized code on Redis build and test systems through GitHub Actions. Redis revoked the GitHub tokens the same day.
+
+**The pushes**
+
+- 18:45:19 UTC: a first commit titled `probe` adds `.github/workflows/i27620-secret-audit.yml` to `RediSearch/RediSearch` on the new branch, from a Redis engineer's compromised account ([commit d0cc254](https://github.com/RediSearch/RediSearch/commit/d0cc25254b7e8e9bc55e3d8fc28064c83bd4cc15)).
+- From 18:46 to 19:00 UTC, the same account creates, pushes and deletes the branch in `RediSearch/RediSearch`, `RedisJSON/RedisJSON`, `RedisJSON/jsonpath_rs`, `RediSearch/ftsb` and four `redis/` repositories: `memtier_benchmark`, `redis-benchmarks-specification`, `docs` and `vector-db-benchmark`. [SafeDep](https://safedep.io/blog/redis-ci-attack) lists all 27 commits, three of them in `RedisTimeSeries/RedisTimeSeries`.
+- The later commits we read are titled "i27620 secret audit probe (temporary)" and, like the first, are unsigned. In `RediSearch/RediSearch` and `RedisJSON/jsonpath_rs` they add the same 26-line file ([commit eb7c014](https://github.com/RediSearch/RediSearch/commit/eb7c01441fefb5730d71d2bc05715e424f5393b7), [commit edd32d5](https://github.com/RedisJSON/jsonpath_rs/commit/edd32d5a0553d2b467c33fb99aaaec5c3d39c6a5)).
+- A second engineer's account created the same branch in `RedisLabs/terraform-provider-rediscloud` at 18:46:35 UTC. Per StepSecurity, it created and deleted that branch three times and never pushed a file.
+
+**The workflow**
+
+- It runs on a push to `i27620-secret-audit-20261215` only, so the default branch never sees it.
+- It reads the whole `secrets` context in one expression, declares no `environment:`, and asks for `contents: write`.
+- Per Aikido, a first version printed the secrets, encoded, into the job log. A second version committed them, encoded, to the branch as `i27620-secret-dump-<run_id>-<job>.txt`. Aikido found no such commit in any repository it could identify.
+- One run record is left. In `RediSearch/RediSearch`, run #5 of the workflow was created at 18:55:45 UTC for commit `eb7c014` and ended `action_required`, which means it waited for approval and did not start ([GitHub API](https://api.github.com/repos/RediSearch/RediSearch/actions/workflows/454051836/runs)). It shows only in that workflow's own run list. The repository's run list filtered on the branch returns nothing ([GitHub API](https://api.github.com/repos/RediSearch/RediSearch/actions/runs?branch=i27620-secret-audit-20261215)). Per StepSecurity, runs #1 to #4 were deleted. SafeDep found no run on the branch in any of the nine repositories and says only Redis can see whether runs were deleted. Redis says it reviewed GitHub audit records for deleted runs and rotated the credentials at risk, and that in its internal repositories the workflows ran, exposed credentials in job output and, in some repositories, wrote them to files. For the public Redis Search, RedisJSON and Redis Time Series repositories, Redis said on December 17 that the workflows "never ran: GitHub held them for approval and none were approved". It does not say the same, by name, of the other public repositories.
+
+**What was exposed**
+
+- Per Aikido (December 16): AWS and EC2 keys, including keys that upload RediSearch build artifacts, two GitHub App private keys that can write to Redis repositories, the crates.io token that publishes `jsonpath_rs`, and OpenAI and Claude Code tokens. Aikido says to treat them as held by the attacker, and possibly by anyone who read the public job logs before the runs were deleted.
+- Redis's later review disagrees on part of that list: the crates.io token for `jsonpath_rs` "never reached the attacker's jobs", and was revoked on December 16 as a precaution. The exposure Redis confirms is in its internal repositories: "a limited number of credentials", which it does not list.
+- StepSecurity names the secrets set in each repository, which the pushed workflow could read: a Redis Cloud API key and a GitHub App key in `redis/docs`, Docker Hub credentials in `redis/memtier_benchmark` and `redis/vector-db-benchmark`, and a PyPI token in `redis/redis-benchmarks-specification`. `RedisJSON/jsonpath_rs` publishes with a crates.io token; no run log is left there to show it.
+- In `redis/memtier_benchmark` and `redis/vector-db-benchmark`, the pushed jobs also named deployment environments (`Build`, `build`, `staging`). In memtier_benchmark, the job that publishes to the APT repository at packages.redis.io uses the APT signing key and its upload keys inside environment `build` ([workflow](https://github.com/redis/memtier_benchmark/blob/master/.github/workflows/release.yml)). The repository's `Build` environment has no deployment branch rule and no protection rule ([GitHub API](https://api.github.com/repos/redis/memtier_benchmark/environments)), and GitHub environment names are not case-sensitive, so a job on any branch could use it. StepSecurity reaches the same conclusion, says public records do not show whether the key is stored on the environment, the repository or the organization, and found no sign it has been misused. Redis now says the key that signed the packages on packages.redis.io "has been compromised and is revoked" (see the APT and RPM check below).
+- Customer data, per Redis: the attacker retrieved 8.4 MB of backup data from 26 entry-level Redis databases purchased through third-party services and held in Redis-managed storage. Redis says the exposure does not extend to any other tier and that it has contacted the owners of all affected databases.
+
+**What was published**
+
+- The Redis Cloud Terraform provider `v2.21.0` came out during the window: the release was created at 18:38:17 UTC from a merged pull request ([#1237](https://github.com/RedisLabs/terraform-provider-rediscloud/pull/1237)), its release workflow was started at 18:48:27 UTC from that second account, and it was published at 18:56:07 UTC ([GitHub API](https://api.github.com/repos/RedisLabs/terraform-provider-rediscloud/releases)). Aikido has not identified a malicious commit in its release branch and calls the changes since `v2.20.0` routine. On December 17, Redis confirmed the release is clean: it reviewed every commit since `2.20.0`, validated the signature, matched all 13 published archives to the registry records, and rebuilt all 13 binaries from source, byte-for-byte identical.
+- `jsonpath_rs` has had no new version since 2022 ([crates.io](https://crates.io/crates/jsonpath_rs/versions)).
+- No `redis/redis-stack` or `redis/redis-stack-server` tag on Docker Hub has been updated since November 3, 2025 ([Docker Hub](https://hub.docker.com/r/redis/redis-stack/tags)). The newest official `redis` image tags were updated on December 11, before the attack ([Docker Hub](https://hub.docker.com/_/redis/tags)).
+- Per StepSecurity, the Redis 8.2, 8.4, 8.6 and 8.8 images clone RediSearch, RedisJSON and RedisTimeSeries by git tag when they are built, and none of those three repositories protects its tags with a ruleset. A moved tag would change the next rebuild.
+- Aikido checked releases across the Redis organizations since December 7 and found all of them published by the usual authors or release bots. It found the activity on December 16 and notified Redis the same day. As of December 16, 09:15 UTC, StepSecurity found no APT or RPM index newer than December 8, no new version of `jsonpath_rs` or the other Redis crates, no new PyPI release of `redis-benchmarks-specification` or `redisbench-admin`, and no module tag pointing to a commit from after the attack.
+- Redis's release review, closed on December 17 at 23:26 UTC, covers Redis Open Source, Redis Software, Redis Cloud, the modules, the official container images, the client libraries and the Terraform provider. [Its conclusion](https://redis.io/blog/security-incident-redis-development-systems-122026/): "These are safe to use, and you do not need to roll back, pin, or reinstall any version because of this incident." The attacker read a small number of files in the storage that distributes Redis Software and wrote nothing there. No new version of any Redis package reached crates.io, PyPI, npm or Maven Central during the incident.
+- Redis also replaced three GitHub App keys used for releases of Redis JSON, Redis Time Series and Redis Bloom, and by December 15 had disabled GitHub Actions across 208 repositories in its incident inventory. New Redis releases are paused while it rebuilds its release systems with new credentials and signing keys held outside them.
+
+## The Plumber take
+
+**A workflow on any branch is a key to every repository secret.** The default branch was never touched. Branch protection, pull request reviews and code owners all guard `main`. None of them stops an account with write access from pushing a new branch with a new workflow, and GitHub gives that workflow every repository secret, and every organization secret shared with the repository, that it names. Here it named all of them at once. In the three public module repositories, per Redis, what stopped it was GitHub holding the runs for approval. In its internal repositories, the workflows ran.
+
+**The runner is the crown jewel, and the publisher's runner is yours too.** What the workflow reached for is what a release needs: cloud keys that upload build artifacts, GitHub App keys, a registry token. Redis checked every product line before it could say its software was untouched, and it still had to replace a signing key and pause its releases. What is left for you is the revoked key your machines still trust because nobody removed it.
+
+**Least privilege is a branch question, not only a permissions block.** The workflow asked for `contents: write` so it could commit the dump back. In our [State of CI/CD Security 2026](/blog/state-of-cicd-security-2026) research, 54% of projects have over-broad or undeclared workflow permissions. Tightening the default token is good. Moving the release secrets into an environment that only a protected branch can use is what would have left this workflow with nothing to read.
+
+**A throwaway branch leaves almost no trace.** The branch was deleted within minutes, four of the five runs in RediSearch were deleted (per StepSecurity), and the one left does not show in the repository's run list. If you cannot list which workflows ran from which branches last week, "were we exposed?" takes a week. It should take an hour.
+
+## Are you exposed?
+
+### The 60-second check
+
+<Aside variant="caution" title="Three quick checks">
+
+**1. Where you install Redis packages** (repo files, GitHub or GitLab):
+
+~~~bash
+grep -rnE 'packages\.redis\.io|5F4349D6BF53AA0C' .
+~~~
+
+A hit means you install packages signed by Redis, and Redis has revoked the old signing key: remove it and configure the new one before your next install or update (steps below). Per Redis, this is the only thing to change: no version needs a rollback, a pin or a reinstall.
+
+**2. Machines that still trust the old key**: hosts, self-hosted runners and images built before December 16 keep it until you remove it. The command below finds it on Debian and Ubuntu.
+
+**3. Your own setup**: `plumber analyze github.com/OWNER/REPO` or [your score](https://score.getplumber.io/github.com/OWNER/REPO). `ISSUE-309` flags a workflow that exposes all its secrets at once, as this one did, on the branch you analyze. Plumber reads one branch, so check the others by hand (commands below).
+
+</Aside>
+
+### Detailed check
+
+Two questions, in this order:
+
+- **Exposed through Redis**: do your machines or pipelines still trust the signing key Redis revoked?
+- **Exposed the same way**: could one account with write access push a branch in your repositories and read every secret?
+
+Neither Aikido, StepSecurity nor Redis has found anything malicious published with these secrets, and Redis has finished its review. The first question is about one key. The second is about your own.
+
+#### Your files, GitHub or GitLab
+
+- Each `packages.redis.io` hit from the first check is a Dockerfile, script or pipeline that needs the new key address (next section).
+- If you held or pinned Redis versions after the first reports, Redis now says you do not need to, and StepSecurity updated its advice to match on December 18. Aikido's post, written before that review ended, still advises staying on versions from before December 14 (read December 18). The Redis Cloud Terraform provider `2.21.0`, published during the window, is confirmed clean.
+
+#### Machines, runners and images
+
+- If you install Redis from packages.redis.io (APT or RPM), on every host, runner and Dockerfile: **remove the old signing key, then install the new one, before your next install or update.** Redis says the old key, fingerprint `5431 8FA4 052D 1E61 A6B6 F7BB 5F43 49D6 BF53 AA0C` (key ID `5F4349D6BF53AA0C`, downloaded from `https://packages.redis.io/gpg`), "has been compromised and is revoked" (its incident post calls the replacement a precaution; the step is the same). Since December 16, the APT repository and the RPM repositories are signed with new keys and all existing package versions were re-signed. Removing the key does not remove or stop any installed package. Follow Redis's own steps ([APT](https://redis.io/docs/latest/operate/oss_and_stack/install/install-stack/apt/), [RPM](https://redis.io/docs/latest/operate/oss_and_stack/install/install-stack/rpm/)); on Debian and Ubuntu, this finds every file that still holds the old key:
+
+~~~bash
+for f in /usr/share/keyrings/* /etc/apt/keyrings/* /etc/apt/trusted.gpg /etc/apt/trusted.gpg.d/*; do
+  gpg --show-keys "$f" 2>/dev/null | grep -q 54318FA4052D1E61A6B6F7BB5F4349D6BF53AA0C && echo "$f"
+done
+~~~
+
+- Delete each file it prints, except `/etc/apt/trusted.gpg`: for that one, run `sudo apt-key del 5F4349D6BF53AA0C`. Then install the new key from `https://packages.redis.io/keys/deb` as on Redis's APT page, and check that `gpg --show-keys /usr/share/keyrings/redis-archive-keyring.gpg` prints `7D18B3118601AE8E7164060C1DAFBC586C45B649`. On Rocky Linux and AlmaLinux, run `sudo rpm -e gpg-pubkey-bf53aa0c` (and delete `/etc/pki/rpm-gpg/redis-archive-keyring.gpg` if you saved the key there), then import the key from `https://packages.redis.io/keys/rpm` after checking it prints `5DAA5A7FCE7450B903D32E3729433865E9392AB4`, and set `gpgkey=https://packages.redis.io/keys/rpm` in the repository file. In Dockerfiles and CI scripts, replace `https://packages.redis.io/gpg` with `https://packages.redis.io/keys/deb` (or `/keys/rpm`). Never turn signature checks off to get past a key error: Redis asks you to keep APT signature verification enabled.
+- Container images you pull from Docker Hub need nothing: Redis reviewed the activity of its `redis` and `redislabs` organizations there and found none from the attacker. Images you build yourself from packages.redis.io need the new key, then a rebuild so the old one is gone from them.
+
+#### GitHub Actions
+
+Your own repositories, the way this attack used Redis's. Do not rely on the repository's run list: the run left in RediSearch does not show there. List the workflows GitHub has registered instead, with the date each first appeared:
+
+~~~bash
+gh api --paginate 'repos/OWNER/REPO/actions/workflows' \
+  --jq '.workflows[] | [.id, .state, .path, .created_at] | @tsv'
+~~~
+
+- Compare each `.github/workflows/...` path with the files on your default branch. A path that is not there came from another branch: that is the pattern used here. Paths starting with `dynamic/` are GitHub's own (Dependabot, code scanning).
+- For each such workflow, list its runs by its id, the first column:
+
+~~~bash
+gh api 'repos/OWNER/REPO/actions/workflows/ID/runs' \
+  --jq '.workflow_runs[] | [.id, .head_branch, .conclusion, .actor.login, .created_at] | @tsv'
+~~~
+
+- Search every branch, not only the default one, for a workflow that reads all secrets at once:
+
+~~~bash
+git fetch origin '+refs/heads/*:refs/remotes/origin/*'
+git grep -nE 'to[Jj][Ss][Oo][Nn]\( *secrets *\)' $(git for-each-ref --format='%(refname)' refs/remotes/origin) -- .github/workflows
+~~~
+
+- A deleted branch is gone from the `git grep` above: the organization audit log (`git.push`, `workflows` events) is the record that stays. Export it now: per StepSecurity, GitHub Enterprise Cloud keeps Git events for seven days, and the `workflows.delete_workflow_run` event shows who deleted a run.
+- `gh secret list -R OWNER/REPO` and `gh secret list --org ORG` list the secrets any branch's workflow can read. Move release and cloud credentials to an environment (`gh secret set NAME --env ENVIRONMENT -R OWNER/REPO`) whose deployment branch rule allows only protected branches, then delete the repository copy.
+- An environment without a branch rule protects nothing. List yours:
+
+~~~bash
+gh api 'repos/OWNER/REPO/environments' \
+  --jq '.environments[] | [.name, (.deployment_branch_policy | tostring), (.protection_rules | length)] | @tsv'
+~~~
+
+- A line with `null` and `0` is an environment any branch can use, like memtier_benchmark's `Build`. Names are not case-sensitive, so a job that asks for `build` gets `Build`.
+
+#### GitLab CI
+
+- Mark release and cloud variables **Protected**: GitLab passes them only to pipelines on protected branches and tags, so a pipeline on a new branch does not get them.
+- Settings > Repository > Protected branches: limit who can create and push protected branches, and protect release tags.
+- Use protected environments with approvals for jobs that publish.
+
+## The fix that would have stopped it
+
+GitHub Actions, before: the release job reads a repository secret, so any workflow on any branch can read it too.
+
+~~~yaml
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/upload-artifacts.sh
+        env:
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}   # repository secret
+~~~
+
+After: the secret lives in an environment that only protected branches and tags can use, behind a reviewer.
+
+~~~yaml
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: release            # deployment branches: protected only, required reviewer
+    permissions:
+      contents: read
+      id-token: write               # prefer OIDC to a stored cloud key
+    steps:
+      - uses: actions/checkout@<full-commit-sha>  # v4
+        with:
+          persist-credentials: false
+      - run: ./scripts/upload-artifacts.sh
+        env:
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}   # environment secret
+~~~
+
+A workflow pushed to `i27620-secret-audit-20261215` can still ask for every secret, but it gets only the ones stored at repository or organization level. The release key is not one of them, and a job that names the `release` environment from that branch is refused. That holds only if the environment has its branch rule: memtier_benchmark's `Build` had none. Better still, replace the stored cloud key with OIDC and the registry token with trusted publishing, so there is no long-lived key to dump.
+
+GitLab CI, same idea:
+
+~~~yaml
+release:
+  environment:
+    name: release                     # protected environment, approval required
+  rules:
+    - if: $CI_COMMIT_TAG              # protected tags only
+  script:
+    - ./scripts/upload-artifacts.sh   # AWS_SECRET_ACCESS_KEY: protected, masked variable
+~~~
+
+## Key takeaways
+
+- On December 14, two Redis engineers' GitHub accounts pushed a secret-dumping workflow to a throwaway branch in nine Redis repositories, including RediSearch, RedisJSON and RedisTimeSeries.
+- Redis confirmed the workflows ran in its internal repositories and exposed credentials, and that 8.4 MB of backup data from 26 entry-level databases was taken. In the three public module repositories, it says GitHub held the runs for approval and they never ran.
+- If you install Redis from packages.redis.io, remove the old signing key (`5F4349D6BF53AA0C`, revoked by Redis) and install the new one before your next install or update.
+- Redis finished its release review on December 17: no Redis software was modified, and no version needs a rollback, a pin or a reinstall. That includes the Terraform provider `2.21.0`, published during the window.
+- A workflow pushed to any branch can read every repository secret, and every organization secret shared with the repository. Keep release and cloud secrets in environments limited to protected branches.
+- List the workflows GitHub has registered in your own repositories, and their runs one workflow at a time. A workflow that exists only on a side branch is the pattern to look for, and the repository's run list can miss it.
+- Prefer OIDC and trusted publishing to stored keys: a short-lived token is not worth dumping.
+
+## Next steps
+
+- Install the Plumber app to analyze and fix your pipelines: [github.com/apps/plumber-agent](https://github.com/apps/plumber-agent)
+- Scan your pipelines with the open source CLI: [/docs/cli/github](/docs/cli/github)
+- Star [getplumber/plumber](https://github.com/getplumber/plumber)
+- Sources: [Redis](https://redis.io/blog/security-incident-redis-development-systems-122026/), [Redis APT install and signing key change](https://redis.io/docs/latest/operate/oss_and_stack/install/install-stack/apt/), [Redis RPM install and signing key change](https://redis.io/docs/latest/operate/oss_and_stack/install/install-stack/rpm/), [Aikido](https://www.aikido.dev/blog/redis-github-accounts-compromised), [StepSecurity](https://www.stepsecurity.io/blog/redis-ci-account-compromise-timeline), [SafeDep](https://safedep.io/blog/redis-ci-attack), [RediSearch workflow runs](https://api.github.com/repos/RediSearch/RediSearch/actions/workflows/454051836/runs), [RediSearch commit eb7c014](https://github.com/RediSearch/RediSearch/commit/eb7c01441fefb5730d71d2bc05715e424f5393b7), [jsonpath_rs commit edd32d5](https://github.com/RedisJSON/jsonpath_rs/commit/edd32d5a0553d2b467c33fb99aaaec5c3d39c6a5), [terraform-provider-rediscloud releases](https://github.com/RedisLabs/terraform-provider-rediscloud/releases), [jsonpath_rs on crates.io](https://crates.io/crates/jsonpath_rs/versions)
