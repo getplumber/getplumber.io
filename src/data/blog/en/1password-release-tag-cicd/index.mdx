@@ -33,7 +33,7 @@ On December 17, 2026, 1Password published the root cause of its November breach.
 
 - November 19: the attacker created a new branch, `audit-<repo>-<number>`, from the latest commit on `main`, and rewrote its workflow. Branch protection covered only `main` and release branches, so the new branch was unprotected.
 - 13:40:28 UTC: that workflow ran, and "GitHub passed the workflow's secrets to the job". Per 1Password, workflows on the unreviewed branch could read repository-level secrets.
-- 13:40:41 UTC: the attacker tagged the code `release/2026.11.19.dump-git`. It never went through a pull request. "The write permission that lets someone contribute to a repository also lets them create tags", and "misconfigured tag protection rules allowed the bypassing of our deployment and approval processes."
+- 13:40:41 UTC: the attacker tagged the code `release/2026.11.19.dump-git`. The code never went through the pull-request review and approval process. "The write permission that lets someone contribute to a repository also lets them create tags", and "misconfigured tag protection rules allowed the bypassing of our deployment and approval processes."
 - 13:46:49 UTC: the tag matched the release pattern, the pipeline built it into a container image, and the backend service was live in production with the attacker's code, about six minutes after the tag.
 
 **The impact and the cleanup**
