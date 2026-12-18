@@ -1,0 +1,211 @@
+---
+title: "1Password: one stolen token, one release tag, production"
+description: "A stolen developer token let an attacker tag unreviewed code as a 1Password release, and the release pipeline put it in production. How to check whether write access is a deploy button in your own pipelines, and how to close it."
+draft: false
+authors:
+  - plumber
+pubDate: 2026-12-18
+heroImage: ./heroImage.png
+categories:
+  - "News"
+  - "CI/CD"
+  - "Security"
+  - "Supply Chain"
+  - "GitHub Actions"
+  - "GitLab"
+---
+
+On December 17, 2026, 1Password published the root cause of its November breach. A fake recruiter's coding challenge led to a developer's GitHub token. With it, the attacker tagged unreviewed code as a release, and the release automation deployed it to a production backend service. The malicious version was live for 24 minutes.
+
+1Password says vault contents were not accessed and its apps and browser extensions were not changed, and customers do not need to update anything in their account. The lesson is for everyone else: the token was the key, but the pipeline was the door. Anyone with write access to that repository could create the tag that shipped to production.
+
+## What happened
+
+![The 1Password attack path, step by step: a stolen GitHub CLI token, a new unprotected branch whose workflow got the repository secrets, and a release tag on unreviewed code upstream, then five steps inside the release pipeline, from the tag trigger to production and the rollback 24 minutes later](./attack-path.svg)
+
+**The token**
+
+- Early November: someone posing as a recruiter contacted a 1Password developer. On November 14, the developer downloaded and completed a "live coding challenge" on a personal computer. It carried the attacker's code ([root cause](https://1password.com/blog/security-incident-root-cause-remediation-nov-2026), [technical analysis](https://1password.com/blog/security-incident-technical-analysis-nov-2026)).
+- From there, over SSH, the attacker reached the developer's 1Password Linux device and took its GitHub CLI OAuth token, with the scopes `gist`, `read:org`, `read:packages`, `repo` and `workflow` ([technical analysis](https://1password.com/blog/security-incident-technical-analysis-nov-2026)).
+- November 17, 20:35:39 UTC: first use of the token. The attacker downloaded 1Password's repositories.
+
+**The release**
+
+- November 19: the attacker created a new branch, `audit-<repo>-<number>`, from the latest commit on `main`, and rewrote its workflow. Branch protection covered only `main` and release branches, so the new branch was unprotected.
+- 13:40:28 UTC: that workflow ran, and "GitHub passed the workflow's secrets to the job". Per 1Password, workflows on the unreviewed branch could read repository-level secrets.
+- 13:40:41 UTC: the attacker tagged the code `release/2026.11.19.dump-git`. It never went through a pull request. "The write permission that lets someone contribute to a repository also lets them create tags", and "misconfigured tag protection rules allowed the bypassing of our deployment and approval processes."
+- 13:46:49 UTC: the tag matched the release pattern, the pipeline built it into a container image, and the backend service was live in production with the attacker's code, about six minutes after the tag.
+
+**The impact and the cleanup**
+
+- The code used the service's own cloud role to download a subset of rows from two database tables: names, emails, account metadata, sign-in (SRP) metadata and some invitation and recovery tokens ([root cause](https://1password.com/blog/security-incident-root-cause-remediation-nov-2026), [technical analysis](https://1password.com/blog/security-incident-technical-analysis-nov-2026)).
+- 14:11 UTC: rolled back, 24 minutes after it went live. Deployment systems were suspended, the account disabled, the token revoked and exposed secrets rotated.
+- 1Password's [first update](https://1password.com/blog/update-on-nov-2026-security-incident) (November 25) said the attacker also reached its CI/CD system, which holds infrastructure secrets, and that all credentials that may have been exposed were rotated.
+
+## The Plumber take
+
+**The interview is the headline. The pipeline is the story.** Fake job interviews that end with a developer running a test project are not new. What turned one laptop token into production code in six minutes was three settings that are easy to miss: anyone with write access can create tags, a tag that matches a pattern deploys, and the deploy secrets sit at repository level where any branch can read them.
+
+**A tag is a name, not a promise.** Here it was a deploy button. A release tag should be created by one thing only, your release automation, and checked by a ruleset at the organization level. 1Password's own analysis says its tag protections were set repository by repository, "which resulted in some variation." One repository with a gap is enough.
+
+**Branch protection on `main` is the floor.** 1Password protected `main` and its release branches. The attacker did not need to get past them: a new branch ran a rewritten workflow, and a tag went around the review. In our [State of CI/CD Security 2026](/blog/state-of-cicd-security-2026) research, 49% of projects leave even their default branch unprotected.
+
+**Pipelines are production code**, and the credentials around them are production credentials. A GitHub CLI token with `repo` and `workflow` scopes on a laptop is a release right. If your CEO asks today "could this happen to us?", the answer should take an hour, not a week. The checks below take less.
+
+## Are you exposed?
+
+### The 60-second check
+
+<Aside variant="caution" title="Three quick checks">
+
+**1. Who can create your release tags** (GitHub, needs the `gh` CLI):
+
+~~~bash
+gh api "repos/OWNER/REPO/rulesets?includes_parents=true" --jq '.[] | select(.target == "tag") | [.id, .name, .enforcement, .source_type] | @tsv'
+~~~
+
+No line, or no line with `active`, means anyone with write access can create any tag, including the one your deploy workflow runs on.
+
+**2. Which secrets any branch can read**:
+
+~~~bash
+gh secret list --repo OWNER/REPO
+~~~
+
+Every secret listed here is readable by a workflow pushed to any branch by anyone with write access, or by a stolen token with the `workflow` scope. A deploy or publishing credential in this list is the 1Password pattern.
+
+**3. Your pipeline config**: `plumber analyze github.com/OWNER/REPO` or check [your score](https://score.getplumber.io/github.com/OWNER/REPO). `ISSUE-510` means your tags are not covered by active rulesets that restrict creation, updates and deletions, so anyone with push access can create a release tag. Plumber does not read environment settings or where your secrets are stored: checks 1 and 2 and the commands below cover that by hand.
+
+</Aside>
+
+### Detailed check
+
+Two questions, in this order:
+
+- **Exposed today**: can someone with write access, or their stolen token, get code to production without a second person? That is a tag they can create, a workflow that deploys on it, and secrets it can read.
+- **Hit by this actor**: 1Password published indicators. A match in your organization is a lead to investigate, not proof.
+
+A protected `main` does not answer the first question. The 1Password path went around it.
+
+#### Your files, GitHub or GitLab
+
+List the workflows that run on tags, then the ones among them with no `environment:`:
+
+~~~bash
+grep -lE '^\s*tags:\s*(\[.*)?$' .github/workflows/*.y*ml
+grep -lE '^\s*tags:\s*(\[.*)?$' .github/workflows/*.y*ml | xargs -r grep -LE '^\s*environment:'
+~~~
+
+- The first command lists workflows with a `tags:` trigger. Image `tags:` inputs of Docker actions are left out.
+- The second keeps those with no `environment:` line. Each one deploys or publishes whatever commit a tag points to, with nobody approving.
+
+On GitLab, look for jobs that run on `$CI_COMMIT_TAG` (rules or `only: tags`) in `.gitlab-ci.yml`, then check the next section.
+
+#### GitHub Actions
+
+For each environment your deploy jobs use, read its rules:
+
+~~~bash
+gh api repos/OWNER/REPO/environments --jq '.environments[] | [.name, ((.protection_rules | map(.type) | join(",")) | if . == "" then "NO RULES" else . end), "admins_bypass=\(.can_admins_bypass)"] | @tsv'
+~~~
+
+- The production environment should show `required_reviewers` and `admins_bypass=false`, and keep its own secrets: `gh secret list --repo OWNER/REPO --env production`.
+- For each tag ruleset from check 1, read it: `gh api repos/OWNER/REPO/rulesets/<ID>`. Its `conditions.ref_name.include` should cover your release tags (`~ALL`, or a pattern such as `refs/tags/release/*`), its `rules` should include `creation`, `update` and `deletion`, and `bypass_actors` should hold only your release automation.
+
+#### GitLab CI
+
+- Settings, Repository, Protected tags: your release tag pattern should be protected, with "Allowed to create" limited to maintainers or to no one but your release bot.
+- Settings, CI/CD, Variables: deploy credentials should be "Protected", so only protected branches and tags get them. An unprotected variable is the GitLab version of a repository secret any branch can read.
+- The deploy job should use a protected environment that requires an approval.
+
+#### Machines and developer tokens
+
+- On a developer machine, `gh auth status` shows the account and the token scopes. `repo` and `workflow` together mean whoever copies that token can push workflows and create tags.
+- Organization owners: 1Password moved people and automation to OAuth tokens, fine-grained tokens and short-lived CI credentials, and blocked classic tokens at the organization level. Do the same, and keep the fake-interview pattern in your developer security training: test projects run in a throwaway VM, never on a machine that holds work credentials.
+
+To look for the same actor in your repositories, per the indicators 1Password published:
+
+~~~bash
+git ls-remote origin | grep -E 'refs/heads/(audit-|rescue/)|refs/tags/.*\.dump-git|refs/tags/v0\.0\.0-(rescue|offline)-'
+git log --all --author='dump-bot' --oneline
+~~~
+
+Search your GitHub audit log and network logs for the IP address `45.155.39[.]82` and for a workflow named "Read-only credential probe". Branches named `audit-...` can be legitimate: check who pushed them and when.
+
+## The fix that would have stopped it
+
+GitHub Actions, before (a common tag-triggered deploy, not 1Password's private workflow):
+
+~~~yaml
+on:
+  push:
+    tags:
+      - 'release/*'
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./build-and-push-image.sh
+      - run: ./deploy.sh production
+        env:
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}   # repository secret
+~~~
+
+After:
+
+~~~yaml
+on:
+  push:
+    tags:
+      - 'release/*'
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: production    # required reviewer, prevent self-review,
+                          # admin bypass off, deployment tags release/*
+    steps:
+      - uses: actions/checkout@<full-commit-sha>  # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The tag must point at a commit on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - run: ./build-and-push-image.sh
+      - run: ./deploy.sh production
+        env:
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}   # environment secret
+~~~
+
+Then move `DEPLOY_TOKEN` from the repository secrets to the `production` environment, and delete the repository copy. Add an organization tag ruleset on `release/*` that restricts creation, updates and deletions, with only your release automation as a bypass actor. That is the fix 1Password describes: "An organization-level tag rule blocks the creation, modification, or deletion of any tag under the `release/` prefix", and long-lived release tokens moved "out of repository-wide secrets into protected environments".
+
+GitLab CI, same idea: protect the `release/*` tags with creation limited to the release bot, mark deploy variables as protected, and gate the job on a protected environment.
+
+~~~yaml
+deploy:
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^release\//
+  environment:
+    name: production        # protected environment, approval required
+  script:
+    - ./deploy.sh production  # DEPLOY_TOKEN is a protected, masked variable
+~~~
+
+## Key takeaways
+
+- 1Password says vault contents were not accessed and customers do not need to change anything in their account. Watch for phishing that mentions 1Password, invitations or account recovery.
+- The attacker reached production without getting anything through the review on `main`: a new branch, a rewritten workflow and a release tag were enough.
+- If anyone with write access can create your release tags, a stolen developer token is a production deploy. Restrict tag creation to your release automation with an organization ruleset.
+- Repository secrets are readable by a workflow on any branch. Keep deploy and publishing credentials in an environment that needs a reviewer and accepts only your release refs.
+- A tag-triggered deploy should check that the tagged commit is on your protected branch, and wait for a second person.
+- GitHub CLI tokens with `repo` and `workflow` scopes on laptops are release credentials. Treat them that way: short-lived, limited, and never on a machine that runs a stranger's test project.
+
+## Next steps
+
+- Install the Plumber app to analyze and fix your pipelines: [github.com/apps/plumber-agent](https://github.com/apps/plumber-agent)
+- Scan your pipelines with the open source CLI: [/docs/cli/github](/docs/cli/github)
+- Star [getplumber/plumber](https://github.com/getplumber/plumber)
+- Sources: [1Password root cause (December 17)](https://1password.com/blog/security-incident-root-cause-remediation-nov-2026), [1Password technical analysis (December 17)](https://1password.com/blog/security-incident-technical-analysis-nov-2026), [1Password incident update (November 25)](https://1password.com/blog/update-on-nov-2026-security-incident)
