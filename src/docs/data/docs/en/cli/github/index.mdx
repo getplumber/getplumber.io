@@ -295,11 +295,11 @@ On GitHub Enterprise Server, pass the GHES host via `--github-url ghes.example.c
 
 ## Nested references
 
-Before any control runs, Plumber resolves what a workflow pulls in: composite actions (remote, `./` of the scanned repository, local `.github/actions/*`) and workflows called in other repositories, at any depth. A nested reference is judged by the same controls, at the same severity, as a direct one.
+Before any control runs, Plumber resolves what a workflow pulls in: composite actions (remote, `./` or `$/` of the scanned repository, local `.github/actions/*`) and workflows called in other repositories, at any depth. A `$/` reference ([self-repository syntax](https://github.blog/changelog/2026-07-30-reference-same-repository-actions-with-self-repository-syntax/)) is read like `./`: from the scanned tree, or from the other repository at its ref when a remote composite or reusable workflow writes it. A nested reference is judged by the same controls, at the same severity, as a direct one.
 
 - **Message**: the finding part ends with `pulled in via <outer> > ...`, outermost first. The terminal shows the chain in backticks.
 - **Location**: the workflow step that pulls the chain in. **Link**: the container line that declares the reference.
-- **Exemptions** apply to the reference itself: a trusted composite is exempt, the third-party action it pulls in is judged. A `./` reference is your own code at any depth.
+- **Exemptions** apply to the reference itself: a trusted composite is exempt, the third-party action it pulls in is judged. A `./` or `$/` reference is your own code at any depth.
 - **Disabled steps**: a composite `uses:` step whose `if:` only compares `inputs.<name>` with strings, and is false for the literal `with:` values or the declared defaults, never runs and is left out with what it pulls in. Any other condition, or an input whose value is not known (an expression, a number, no default), keeps the step.
 - **Fix** the outermost action: pin or replace it, vendor the chain into `./.github/actions/`, or ask its maintainer. A reference inside your own composite keeps the direct fix.
 - **Nested jobs** from a called workflow run under the calling job's triggers. [ISSUE-801](/docs/cli/issues/ISSUE-801), [ISSUE-803](/docs/cli/issues/ISSUE-803), [ISSUE-418](/docs/cli/issues/ISSUE-418) and [ISSUE-422](/docs/cli/issues/ISSUE-422) skip them.
@@ -322,6 +322,7 @@ Controls reading nested references:
 | [ISSUE-714](/docs/cli/issues/ISSUE-714) | Action fetches and runs remote code from a mutable ref |
 | [ISSUE-715](/docs/cli/issues/ISSUE-715) | Action obfuscates a remote code fetch/exec |
 | [ISSUE-716](/docs/cli/issues/ISSUE-716) | Action source could not be verified |
+| [ISSUE-718](/docs/cli/issues/ISSUE-718) | Workflow lockfile misses a reference |
 | [ISSUE-307](/docs/cli/issues/ISSUE-307) | Checkout persists credentials in .git/config |
 | [ISSUE-310](/docs/cli/issues/ISSUE-310) | Persisted checkout credentials packed into an uploaded artifact |
 | [ISSUE-804](/docs/cli/issues/ISSUE-804) | pull_request_target workflow checks out the PR head |
@@ -440,6 +441,12 @@ github:
 
     # uses: owner/repo@ref pointing at an archived GitHub repository.
     actionsMustNotBeArchived:
+      enabled: true
+
+    # A workflow listed in .github/workflows/actions.lock whose entry misses
+    # a remote action it uses, directly or through a ./ or $/ composite.
+    # The runner refuses the run, or fails the step. Reads the files only.
+    workflowLockfileMustListReferences:
       enabled: true
 
     # uses: owner/repo@<sha> pinned to a commit the upstream repo confirms
@@ -675,7 +682,7 @@ The complete, always-current catalogs and command reference:
 | `branchMustBeProtected` shows in `partialControls` | Token lacks `Administration: Read` (fine-grained) or `repo` (classic). The rule abstains rather than claim a false pass |
 | `403` / rate-limit errors | Anonymous or under-scoped token. Authenticate with a PAT or `gh auth login` |
 | ISSUE-701 still reports an action pinned to an immutable release tag | The exemption needs the release to be read: without a token, or when the lookup fails (listed as a check that could not be completed), the reference is reported. Run `gh auth login` or set `GH_TOKEN` / `PLUMBER_METADATA_TOKEN`. Also check the ref is the exact released tag: a floating tag (`@v4`) has no release behind it, and a branch with the same name as the tag disqualifies it |
-| ISSUE-701 still reports a reference although the repository has a workflow lockfile | A lockfile covers steps only. A job-level reusable-workflow call (`jobs.<id>.uses:`) still needs a commit SHA or an immutable release tag, and the steps of a reusable workflow defined in another repository are still judged. Also check that `.github/workflows/actions.lock` is committed on the branch Plumber analyzes |
+| ISSUE-701 still reports a reference although the repository has a workflow lockfile | A lockfile covers steps only, and only in the workflows it lists under `workflows:` with that reference: a message ending in `which the workflow lockfile does not list` means the workflow is not onboarded (run `gh actions-lock <workflow-path>`). A job-level reusable-workflow call (`jobs.<id>.uses:`) still needs a commit SHA or an immutable release tag, and the steps of a reusable workflow defined in another repository are still judged. Also check that `.github/workflows/actions.lock` is committed on the branch Plumber analyzes and that it parses: a lockfile Plumber cannot read locks no step and prints a warning |
 | ISSUE-703 fires in CI but not locally, or "could not verify" an action's version | The action's org enforces an IP allow list that blocks the runner's `GITHUB_TOKEN`. Set `metadata-token` (action) or `PLUMBER_METADATA_TOKEN` (CLI) to a public-repo-read token |
 | `404 Not Found` | Verify `--project owner/repo` and, for GHES, that `--github-url` points at the right host |
 | Branch protection rule not detected | Plumber reads classic Branch Protection AND Rulesets; confirm the rule is enabled (not in evaluate mode) on a branch matching your `namePatterns` |
