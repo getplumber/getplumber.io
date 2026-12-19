@@ -27,12 +27,13 @@ The scanner hunts for cPanel and WHM servers to break into. The victims are the 
 
 - The repositories sit in real accounts that the attacker controls. GitGuardian does not say how the accounts were taken ([GitGuardian](https://blog.gitguardian.com/shellpanel-github-ci-internet-scanner/)).
 - About 15% of the victims of this wave were already hit by GhostAction, GitGuardian says. A hijacked account gets reused.
-- Per GitGuardian, [Socket](https://socket.dev/blog/github-actions-abuse-powers-cpanel-and-whm-exploitation) first documented the campaign, on July 22, 2026. GitHub's commit search finds the campaign's commit message, `shellpanel execution smoke`, in 8,176 commits, the oldest from July 22.
+- Per GitGuardian, [Socket](https://socket.dev/blog/github-actions-abuse-powers-cpanel-and-whm-exploitation) first documented the campaign, on July 22, 2026. GitHub's commit search finds the campaign's commit message, `shellpanel execution smoke`, in 9,253 commits on December 19, the oldest from July 22. Two days earlier it was 8,176.
 
 **The repositories**
 
 - The dedicated repositories are named `ghprobe-` followed by ten hex characters, or `shellpanel-public-smoke-` followed by a timestamp. They hold the workflow and a few files that trigger it ([GitGuardian](https://blog.gitguardian.com/shellpanel-github-ci-internet-scanner/)).
-- It is not over. On December 17, GitHub's repository search returned 305 `ghprobe-` repositories, 301 of them created since December 8, and 527 `shellpanel-public-smoke-` repositories, the newest created at 07:23 UTC that morning.
+- It is not over. On December 17, GitHub's repository search returned 305 `ghprobe-` repositories, 301 of them created since December 8, and 527 `shellpanel-public-smoke-` repositories, the newest created at 07:23 UTC that morning. On December 18, the campaign's commit message appeared in 654 more commits.
+- The name is not enough to find it. Four repositories we read on December 19 have other names, and their latest campaign commit only changes `.github/shellpanel-legacy-compat-trigger.txt`. In the one whose workflow we read, a push that changes that file starts the workflow again. Check 2 below finds that workflow.
 - In one of them, the workflow runs on `ubuntu-latest` on any push to any branch and on manual dispatch. One step downloads a binary from a bare IP address over plain HTTP to `/tmp/.svc`. A second step runs it. There is no checksum. The job has a six-hour limit, and a December 16 run we read was cancelled when it reached it.
 
 **The build files**
@@ -200,7 +201,7 @@ Protect the default branch with "Allowed to push: No one" and give build files a
 
 ## Key takeaways
 
-- Shellpanel runs an internet scanner in GitHub Actions from hijacked accounts. New repositories were still appearing on December 17.
+- Shellpanel runs an internet scanner in GitHub Actions from hijacked accounts. It was still active on December 19.
 - List the repositories in every account that can push to your code. Names starting with `ghprobe-` or `shellpanel-public-smoke-` are the campaign's.
 - Search your build files, not only your workflows: `package.json`, `Makefile`, Dockerfiles and shell scripts carry the same command since August.
 - Secure the account before you delete anything. About 15% of this wave's victims had already been hit by GhostAction.
@@ -213,4 +214,4 @@ Protect the default branch with "Allowed to push: No one" and give build files a
 - Install the Plumber app to analyze and fix your pipelines: [github.com/apps/plumber-agent](https://github.com/apps/plumber-agent)
 - Scan your pipelines with the open source CLI: [/docs/cli/github](/docs/cli/github)
 - Star [getplumber/plumber](https://github.com/getplumber/plumber)
-- Sources: [GitGuardian, Shellpanel](https://blog.gitguardian.com/shellpanel-github-ci-internet-scanner/), [Socket, GitHub Actions abuse powers cPanel and WHM exploitation](https://socket.dev/blog/github-actions-abuse-powers-cpanel-and-whm-exploitation), [JFrog, Beyond testmetest](https://research.jfrog.com/post/beyond-testmetest-42-hijacked-github-repos/), public repository, commit and run records on GitHub (read December 17, 2026)
+- Sources: [GitGuardian, Shellpanel](https://blog.gitguardian.com/shellpanel-github-ci-internet-scanner/), [Socket, GitHub Actions abuse powers cPanel and WHM exploitation](https://socket.dev/blog/github-actions-abuse-powers-cpanel-and-whm-exploitation), [JFrog, Beyond testmetest](https://research.jfrog.com/post/beyond-testmetest-42-hijacked-github-repos/), public repository, commit and run records on GitHub (read December 17 and 19, 2026)
