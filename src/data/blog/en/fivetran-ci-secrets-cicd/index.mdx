@@ -41,8 +41,8 @@ Nothing was merged and no release has been published since. Three of the four pu
 
 - "How these accounts got write access to the repositories is still unknown." (SafeDep)
 - No release has appeared since. The latest provider is still [v1.9.58](https://registry.terraform.io/providers/fivetran/fivetran/latest), published December 2. The latest `go-fivetran` release, v1.3.22, was published on December 8 at 09:23 UTC, before the first push.
-- Fivetran has since posted an undated security update on its [Trust Center](https://trust.fivetran.com/). It says it "revoked and rotated the affected credentials", found no integrity issues in the "Fivetran Terraform Module and Fivetran CLI release binaries" it reviewed, and found no evidence of impact on its platform or customer data. It adds: "No customer action is required at this time in relation to this activity."
-- The update does not mention the signing key, or the releases of the Go SDK. On December 12, the Terraform Registry still listed the same signing key (`BD40EF4531102765`) for v1.9.58.
+- Fivetran's security update on its [Trust Center](https://trust.fivetran.com/), updated on December 14, says the exposed credentials included "the key used to sign Terraform provider releases", that this key has been revoked on HashiCorp's side, and that "no provider releases have been signed with the affected key since activity was observed." It reports no integrity issues in the published provider and CLI release binaries, and no evidence of impact on its platform or customer data.
+- For users, it says: "Customers can continue using all versions available in the provider registry." And: "Future provider releases will be signed with a new key." It does not mention the releases of the Go SDK, and Fivetran is still investigating how the accounts were accessed. On December 19, the Terraform Registry listed one signing key for v1.9.58, `BD40EF4531102765`.
 - Fivetran did react in the repositories: the `testing` workflows of both repositories were disabled at 02:37 UTC on December 9, and the provider's `release` workflow at 08:43 UTC (GitHub workflow records). [StepSecurity](https://www.stepsecurity.io/blog/fivetran-ci-secret-theft-timeline) counts six payloads over the night and writes that one dump's size suggests it holds the release-signing key.
 - SafeDep notes the same pattern as the HashiCorp CI incident three days earlier, and adds: "No public evidence ties the two to one actor."
 
@@ -68,7 +68,7 @@ Nothing was merged and no release has been published since. Three of the four pu
 grep -rn -A1 -F 'registry.terraform.io/fivetran/fivetran' --include=.terraform.lock.hcl .
 ~~~
 
-The line under each hit is the locked version. `1.9.58` or older predates the incident. Fivetran says no customer action is required, but its update does not mention the signing key. Our advice, as a precaution: stay there until Fivetran confirms that the key was replaced.
+The line under each hit is the locked version. `1.9.58` or older predates the incident, and Fivetran says you can keep using every version on the registry. Before you move to a newer one, check its signing key (command in the detailed check): Fivetran says the exposed key is revoked and that future releases will be signed with a new one.
 
 If you build on the Go SDK, check your `go.mod` files too:
 
@@ -95,7 +95,7 @@ Every hit in a job that runs your tests or build on a pull request is readable b
 
 Two questions, in this order:
 
-- **Exposed as a Fivetran user**: does your Terraform take new `fivetran/fivetran` releases automatically? We know of no malicious release today. But the release-signing key was read, and until Fivetran confirms it was revoked, a valid signature on a new version proves less than usual.
+- **Exposed as a Fivetran user**: does your Terraform take new `fivetran/fivetran` releases automatically? We know of no malicious release today, and Fivetran says the exposed signing key is revoked. What is left is one check on the next version: it should be signed with the new key.
 - **Exposed the same way**: could someone with write access to one of your repositories, or a stolen token, read your secrets by opening a pull request?
 
 The first is about this week. The second is about every week.
@@ -107,9 +107,15 @@ grep -rn -A1 -F 'registry.terraform.io/fivetran/fivetran' --include=.terraform.l
 ~~~
 
 - One hit per Terraform root module that uses the provider. A root module with no committed `.terraform.lock.hcl` resolves the provider fresh on every run: commit the lock file.
-- Hold `terraform init -upgrade`, Dependabot and Renovate bumps of `fivetran/fivetran` for now. Before you adopt a version newer than `1.9.58`, check that it has a matching tag, changelog and announcement from Fivetran, not only a valid signature.
-- SafeDep advises Fivetran to revoke the key, publish a new one to the Terraform Registry, and "check every signature made after 22:00 UTC on 8 December." Once Fivetran confirms that, your lock file will tell you which version to move to.
-- Go SDK users: the same rule for `github.com/fivetran/go-fivetran`. Keep `v1.3.22` or older in `go.mod` and hold Dependabot and Renovate bumps until Fivetran says the account is secured ([StepSecurity](https://www.stepsecurity.io/blog/fivetran-ci-secret-theft-timeline)).
+- You do not need to downgrade or replace a version you already lock. Before you run `terraform init -upgrade`, or merge a Dependabot or Renovate bump to a version newer than `1.9.58`, read the key that signs it:
+
+~~~bash
+curl -s https://registry.terraform.io/v1/providers/fivetran/fivetran/VERSION/download/linux/amd64 | jq -r '.signing_keys.gpg_public_keys[].key_id'
+~~~
+
+- `1.9.58` prints `BD40EF4531102765`. A newer version should print a different ID, since Fivetran announced a new key. If it prints only the old one, do not upgrade, and ask Fivetran. Check too that the version has a matching tag and changelog in Fivetran's repository.
+- SafeDep had advised Fivetran to revoke the key, publish a new one to the Terraform Registry, and "check every signature made after 22:00 UTC on 8 December." Fivetran's December 14 update says the key is revoked and that no provider release was signed with it since the activity was observed. That is Fivetran's statement: the registry data we read does not show a revocation.
+- Go SDK users: Fivetran's update does not mention the releases of `github.com/fivetran/go-fivetran`. As a precaution, keep `v1.3.22` or older in `go.mod` and hold Dependabot and Renovate bumps until Fivetran says the account is secured ([StepSecurity](https://www.stepsecurity.io/blog/fivetran-ci-secret-theft-timeline)).
 
 #### GitHub Actions
 
@@ -214,8 +220,8 @@ Pair it with a protected default branch and a protected `acceptance` environment
 ## Key takeaways
 
 - On December 8 and 9, three accounts with write access ran attacker code in the CI of `terraform-provider-fivetran` and `go-fivetran`. Nothing was merged and no release has been published since.
-- One run read the GPG key and passphrase that sign the Fivetran Terraform provider. Fivetran says it revoked and rotated the affected credentials, without saying whether that includes this key.
-- Fivetran says no customer action is required. As a precaution, keep `fivetran/fivetran` locked at `1.9.58` or older, commit `.terraform.lock.hcl`, and hold automatic upgrades until Fivetran confirms the key was replaced. Same for `go-fivetran`: `v1.3.22` or older.
+- One run read the GPG key and passphrase that sign the Fivetran Terraform provider. Fivetran says this key is now revoked, that no provider release was signed with it since the activity was observed, and that future releases will use a new key.
+- Fivetran says you can keep using every provider version on the registry. Commit `.terraform.lock.hcl`, and check the signing key before you adopt a version newer than `1.9.58`. For `go-fivetran`, which the update does not cover, stay on `v1.3.22` or older as a precaution.
 - Three of the four pull requests changed no workflow: a test file was enough, because the pull request workflow passed secrets to the tests.
 - Run pull request tests without secrets, and put the jobs that need them behind an environment with a reviewer.
 - Declare `permissions: contents: read` in every workflow and set `persist-credentials: false` on checkout, so a job's token cannot write stolen data back into your repository.
