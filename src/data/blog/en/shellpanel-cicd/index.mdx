@@ -1,0 +1,217 @@
+---
+title: "Shellpanel: your GitHub account runs someone else's scanner"
+description: "Hijacked GitHub accounts run an internet scanner in GitHub Actions and slip it into build files. How to check your accounts, repositories and pipelines, and what to secure first."
+draft: false
+authors:
+  - plumber
+pubDate: 2026-12-17
+heroImage: ./heroImage.png
+categories:
+  - "News"
+  - "CI/CD"
+  - "Security"
+  - "Supply Chain"
+  - "GitHub Actions"
+  - "GitLab"
+---
+
+On December 16, 2026, [GitGuardian](https://blog.gitguardian.com/shellpanel-github-ci-internet-scanner/) described a new wave of Shellpanel, a campaign that uses hijacked GitHub accounts to run an internet scanner on GitHub's runners. GitGuardian counts 937 dedicated repositories on 772 accounts, and 144 more repositories infected since the start of December, with a surge from December 8 to 14.
+
+The scanner hunts for cPanel and WHM servers to break into. The victims are the account owners twice over: their account runs the attack, and since August the same command has been slipped into ordinary build files, where anything that builds the repository runs it too. The pipeline was the door, and the account was the key.
+
+## What happened
+
+![The Shellpanel attack path: a hijacked GitHub account creates dedicated repositories or edits build files, then a push or a build triggers a step that downloads a binary over plain HTTP, runs it on the runner for hours, and sends results out. A reviewed pull request and a checksum on every download break the chain inside existing repositories; securing the account closes the door itself](./attack-path.svg)
+
+**The accounts**
+
+- The repositories sit in real accounts that the attacker controls. GitGuardian does not say how the accounts were taken ([GitGuardian](https://blog.gitguardian.com/shellpanel-github-ci-internet-scanner/)).
+- About 15% of the victims of this wave were already hit by GhostAction, GitGuardian says. A hijacked account gets reused.
+- Per GitGuardian, [Socket](https://socket.dev/blog/github-actions-abuse-powers-cpanel-and-whm-exploitation) first documented the campaign, on July 22, 2026. GitHub's commit search finds the campaign's commit message, `shellpanel execution smoke`, in 9,253 commits on December 19, the oldest from July 22. Two days earlier it was 8,176.
+
+**The repositories**
+
+- The dedicated repositories are named `ghprobe-` followed by ten hex characters, or `shellpanel-public-smoke-` followed by a timestamp. They hold the workflow and a few files that trigger it ([GitGuardian](https://blog.gitguardian.com/shellpanel-github-ci-internet-scanner/)).
+- It is not over. On December 17, GitHub's repository search returned 305 `ghprobe-` repositories, 301 of them created since December 8, and 527 `shellpanel-public-smoke-` repositories, the newest created at 07:23 UTC that morning. On December 18, the campaign's commit message appeared in 654 more commits.
+- The name is not enough to find it. Four repositories we read on December 19 have other names, and their latest campaign commit only changes `.github/shellpanel-legacy-compat-trigger.txt`. In the one whose workflow we read, a push that changes that file starts the workflow again. Check 2 below finds that workflow.
+- In one of them, the workflow runs on `ubuntu-latest` on any push to any branch and on manual dispatch. One step downloads a binary from a bare IP address over plain HTTP to `/tmp/.svc`. A second step runs it. There is no checksum. The job has a six-hour limit, and a December 16 run we read was cancelled when it reached it.
+
+**The build files**
+
+- Since August, the campaign also adds the same download-and-run command to existing build files: `package.json`, `Makefile`, Dockerfiles and shell scripts. GitGuardian notes this could fit stolen credentials that are not allowed to change workflows.
+- So a developer who runs the build, or a pipeline that runs `npm`, `make` or `docker build`, runs the scanner too.
+
+**What it takes**
+
+- GitGuardian collected the logs of 627 runs. In them, the scanner exploited cPanel's CVE-2026-41940 1,167 times and collected 195,501 credentials from the servers it scanned.
+- GitGuardian does not report the scanner reading the secrets of the victim's own repository or workflow. What it confirms is that the victim's runner and account were used against other people.
+
+## The Plumber take
+
+**Your CI minutes are someone's attack platform.** GitHub Actions gives every account free compute with a clean IP address. That is worth stealing even when the repository holds no secret. The abuse report lands with the account owner.
+
+**Pipelines are production code, and so are build files.** A line added to a `Makefile` runs on every laptop and every runner that builds the project, with whatever that machine can reach. It deserves the same review as a workflow change. In our [State of CI/CD Security 2026](/blog/state-of-cicd-security-2026) research, 49% of projects have an unprotected default branch. A direct push to an unprotected branch is all this needs.
+
+**Cleaning up without securing the account is a pause.** About 15% of this wave's victims had already been hit by GhostAction. Deleting the repository does not take the account back.
+
+**Download, then check, then run.** The scanner is fetched from a bare IP address over plain HTTP and run as-is. A pipeline that refuses to run any downloaded binary without a checksum fixed in the repository would have stopped the run.
+
+"Were we exposed?" should take an hour, not a week. Here that means three lists: the repositories in your accounts, the lines in your build files, and your recent workflow runs.
+
+## Are you exposed?
+
+### The 60-second check
+
+<Aside variant="caution" title="Three quick checks">
+
+**1. Repositories you did not create** (each account and organization that can push to your code):
+
+~~~bash
+gh repo list ACCOUNT --limit 1000 --json name,createdAt --jq '.[] | select(.name | test("^(ghprobe-[0-9a-f]{10}|shellpanel-public-smoke-[0-9a-f-]+)$")) | "\(.createdAt) \(.name)"'
+~~~
+
+A line printed for a repository nobody on your team created is the campaign's. Secure the account (below) before you delete it.
+
+**2. The command in your files** (repo files, GitHub or GitLab):
+
+~~~bash
+P='/tmp/\.svc([^A-Za-z0-9_.-]|$)|(^|[^0-9.])(93\.152\.221\.74|191\.217\.233\.4|91\.92\.42\.131)([^0-9]|$)|shellpanel-(legacy|toolkit|public)'
+grep -rnE "$P" .
+~~~
+
+It covers workflows, `package.json`, `Makefile`, Dockerfiles and shell scripts.
+
+**3. Your pipeline config**: `plumber analyze github.com/OWNER/REPO` or [your score](https://score.getplumber.io/github.com/OWNER/REPO). `ISSUE-501` flags a default branch with no protection rule: anyone with push access, a hijacked account included, can then change your build files with a single push. Plumber does not read `package.json`, `Makefile` or Dockerfiles, and does not flag a binary downloaded in one step and run in the next: use the commands above.
+
+</Aside>
+
+### Detailed check
+
+Two questions, in this order:
+
+- **Exposed today**: is a dedicated repository, a workflow or a build-file line still there?
+- **Exposed during the window**: did a run, a build or a developer machine execute it since July?
+
+A clean default branch today does not answer the second question. The line may have been removed, or sit on another branch.
+
+#### Your files, GitHub or GitLab
+
+Search the whole history, every branch, with `P` from check 2:
+
+~~~bash
+git log -p --all | grep -nE "$P"
+~~~
+
+- A hit in history means the command was committed at some point. Find who pushed it and when in the commit, then check whether a build ran in between.
+- No hit is not proof: a variant can use another path or address. Review any change to `package.json` scripts, `Makefile` targets, Dockerfile `RUN` lines and shell scripts that downloads and runs a file you do not recognize.
+
+#### GitHub Actions
+
+List the runs of the campaign's workflows, then search the logs of your own runs for the download:
+
+~~~bash
+gh run list -R OWNER/REPO --limit 500 --json databaseId,workflowName,event,createdAt --jq '.[] | select(.workflowName | test("shellpanel"; "i")) | "\(.createdAt) \(.event) \(.databaseId) \(.workflowName)"'
+gh run view RUN_ID -R OWNER/REPO --log | grep -nE "$P"
+~~~
+
+- A hit means the binary ran on that runner, with that job's token and secrets in reach. GitGuardian does not report the scanner taking them, but it was unknown code: rotate what that job could read.
+- Runs on a self-hosted runner are worse: treat the machine like any machine that ran unknown code.
+
+Then check the account itself: its security log for sign-ins, tokens and pushes you do not recognize, and its personal access tokens, OAuth apps, SSH keys and deploy keys.
+
+#### GitLab CI
+
+The campaign uses GitHub accounts, but an infected build file runs wherever the project builds. If you mirror GitHub repositories into GitLab, run the file check on the GitLab clone, and search the job logs of pipelines that run `npm`, `make` or `docker build` for `/tmp/.svc`.
+
+#### Machines, runners and images
+
+On a developer machine or self-hosted runner that built an affected repository:
+
+~~~bash
+ls -la /tmp/.svc
+~~~
+
+"No such file" is the good answer, but `/tmp` is often cleared at reboot, so it is not proof. Images built from an infected Dockerfile ran the line at build time: rebuild them from a clean Dockerfile.
+
+If you run cPanel or WHM, patch CVE-2026-41940 and look for the files GitGuardian lists on compromised servers, for example `/etc/cron.d/.cpanel-update`.
+
+**Order of the cleanup (our advice; GitGuardian gives detection steps, not a sequence):**
+
+1. Secure the account from a clean device: change the password, require two-factor authentication, sign out other sessions, revoke personal access tokens, OAuth apps and SSH keys you do not recognize.
+2. Rotate the secrets that any affected job or machine could read.
+3. Then delete the dedicated repositories and remove the lines from your build files.
+
+## The fix that would have stopped it
+
+No workflow file stops a stolen account from creating a repository. These settings make the account worth less, and keep it out of your existing code:
+
+- **A ruleset on the default branch** that requires a reviewed pull request, with no bypass. The build-file lines arrive by direct push.
+- **A code owner for build files**: `package.json`, `Makefile`, `Dockerfile*` and `scripts/` next to `.github/workflows/`.
+- **Two-factor authentication** for every account that can push, and short-lived, fine-grained tokens instead of classic ones.
+
+GitHub Actions, before:
+
+~~~yaml
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -sfL http://tools.example.com/tool -o /tmp/tool && chmod 755 /tmp/tool
+      - run: /tmp/tool build
+~~~
+
+After:
+
+~~~yaml
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          curl -sfL https://tools.example.com/tool/v1.4.2/tool -o /tmp/tool
+          echo "<expected-sha256>  /tmp/tool" | sha256sum -c -
+          chmod 755 /tmp/tool
+      - run: /tmp/tool build
+~~~
+
+The checksum lives in the repository, so a changed binary fails the job instead of running. The timeout stops a job that runs for hours.
+
+GitLab CI, same idea:
+
+~~~yaml
+build:
+  image: alpine:3.20
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  timeout: 20m
+  script:
+    - wget -qO /tmp/tool https://tools.example.com/tool/v1.4.2/tool
+    - echo "<expected-sha256>  /tmp/tool" | sha256sum -c -
+    - chmod 755 /tmp/tool && /tmp/tool build
+~~~
+
+Protect the default branch with "Allowed to push: No one" and give build files a code owner.
+
+## Key takeaways
+
+- Shellpanel runs an internet scanner in GitHub Actions from hijacked accounts. It was still active on December 19.
+- List the repositories in every account that can push to your code. Names starting with `ghprobe-` or `shellpanel-public-smoke-` are the campaign's.
+- Search your build files, not only your workflows: `package.json`, `Makefile`, Dockerfiles and shell scripts carry the same command since August.
+- Secure the account before you delete anything. About 15% of this wave's victims had already been hit by GhostAction.
+- Require a reviewed pull request on the default branch, and give build files a code owner.
+- Never run a downloaded binary without a checksum fixed in your repository.
+- If you run cPanel or WHM, patch CVE-2026-41940.
+
+## Next steps
+
+- Install the Plumber app to analyze and fix your pipelines: [github.com/apps/plumber-agent](https://github.com/apps/plumber-agent)
+- Scan your pipelines with the open source CLI: [/docs/cli/github](/docs/cli/github)
+- Star [getplumber/plumber](https://github.com/getplumber/plumber)
+- Sources: [GitGuardian, Shellpanel](https://blog.gitguardian.com/shellpanel-github-ci-internet-scanner/), [Socket, GitHub Actions abuse powers cPanel and WHM exploitation](https://socket.dev/blog/github-actions-abuse-powers-cpanel-and-whm-exploitation), [JFrog, Beyond testmetest](https://research.jfrog.com/post/beyond-testmetest-42-hijacked-github-repos/), public repository, commit and run records on GitHub (read December 17 and 19, 2026)
