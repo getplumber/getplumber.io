@@ -44,6 +44,7 @@ On December 9, 2026, at 00:39 UTC, `pyxcp` `0.31.1` went up on PyPI with code th
 **What it does**
 
 - Per Endor Labs, the code runs when `pyxcp` is imported, not during `pip install`. It downloads a second program from `dl.deployreport[.]io` (`65.108.137[.]221`, port 8897) and starts it. Endor Labs did not recover that program. The issue #351 reporter later fetched it without running it, and describes a stealer that collects cloud, CI, package-publishing and wallet credentials.
+- On Linux, that program stays on the machine. Per [issue #351](https://github.com/christoph2/pyxcp/issues/351) and [GMO Flatt Security](https://flatt.tech/research/posts/pyxcp-pypi-supply-chain-attack/), it copies itself to `~/.local/bin/pip-http-cache` and adds a systemd user timer, `pip-cache-upd`, that starts it again every six hours. Those files sit outside the Python package, so going back to `0.31.0` does not remove them.
 - Per Endor Labs and issue #351, the armed files are the Linux x86_64 wheels of `0.31.1`, and the sdist when built from source on Linux x86_64. Per Endor Labs, the Windows x86-64 wheels carry the hook but not the downloader, and a Windows x86-64 build from the sdist installs the downloader.
 
 **Where it stands**
@@ -94,7 +95,7 @@ It covers `0.31.1` and `0.31.2` in requirements files, `uv.lock`, `poetry.lock`,
 Two questions, in this order:
 
 - **Exposed today**: do your files, images or mirrors hold `0.31.1` or `0.31.2`?
-- **Exposed during the window**: did a machine import `pyxcp` `0.31.1` or `0.31.2` on December 9? `0.31.1` was on PyPI from 00:39 UTC until its removal that day. `0.31.2` was published around 16:34 UTC and quarantined the same day. A copy already in a cache, a mirror or an image still runs.
+- **Exposed during the window**: did a machine import `pyxcp` `0.31.1` or `0.31.2` on December 9? `0.31.1` was on PyPI from 00:39 UTC. `0.31.2` followed between 16:19 and 16:34 UTC. GMO Flatt Security dates the removal of both to 17:14 UTC. A copy already in a cache, a mirror or an image still runs.
 
 A pinned file today does not prove what an unpinned install resolved on December 9. A clean repo proves nothing about a test bench.
 
@@ -125,23 +126,28 @@ gh run view <RUN_ID> --log | grep -E "$P"
 
 #### Machines, runners and images
 
-Test benches, self-hosted runners, dev machines and containers. Look for the files Endor Labs lists, from the shell:
+Test benches, self-hosted runners, dev machines and containers. Do not run `import pyxcp` to check: the import is the trigger. Look for the files listed by Endor Labs, issue #351 and GMO Flatt Security, as root so that every user's home directory is covered:
 
 ~~~bash
-find / -name 'pyxcp-tcg.*' -o -name '_xcp_daq_stub.*' 2>/dev/null
+find / -name 'pyxcp-tcg.*' -o -name '_xcp_daq_stub.*' -o -name 'pip-http-cache' -o -name 'pip-cache-upd.*' 2>/dev/null
 ~~~
 
-On Windows, also look for `%TEMP%\pyxcp-tcg.exe`. Any of these means a bad version was installed or its code ran. Per Endor Labs, also look for a `python3-config` process started from `/tmp`, and for connections to `65.108.137[.]221` on port 8897.
+On Windows, look for `%TEMP%\pyxcp-tcg.exe`. Any of these means a bad version was installed or its code ran. `pip-http-cache` or `pip-cache-upd` means the second program ran and set itself to start again.
 
-Per Endor Labs, in this order:
+Also look for a `python3-config` process started from `/tmp`, a `pip-http-cache` process, and connections to `65.108.137[.]221` on ports 8897 and 8898.
 
-1. Pin `pyxcp==0.31.0`.
-2. Check the machine for the files, the process and the connections above.
-3. Treat any machine that imported `0.31.1` as compromised: rebuild it, and rotate every credential it held (CI secrets, cloud keys, SSH keys, registry tokens) from a clean device.
+An empty result does not clear a machine that imported a bad version: per issue #351, the program can delete its own files when its server tells it to.
 
-Endor Labs wrote these steps for `0.31.1`. Do the same for a machine that imported `0.31.2`: issue #351 says it carries the same code.
+Then, in this order:
 
-We would add two things so the bad versions cannot come back: clear the `pip` and `uv` caches and purge `0.31.1` and `0.31.2` from any mirror, and block `deployreport[.]io` and `65.108.137[.]221` in DNS and at your proxy.
+1. Isolate any machine that imported `0.31.1` or `0.31.2`, and keep a copy of the files, process list and logs before you change anything.
+2. Pin `pyxcp==0.31.0` in your projects and pipelines.
+3. Treat the machine as compromised and rebuild it. GMO Flatt Security recommends rebuilding over cleaning, and a downgrade alone leaves the timer running.
+4. Rotate every credential it held (CI secrets, cloud keys, SSH keys, registry tokens) from a clean device.
+
+The steps come from [Endor Labs](https://www.endorlabs.com/learn/pyxcp-0-31-1-a-hijacked-maintainer-account-turned-a-signed-pypi-release-into-an-import-time-dropper) (written for `0.31.1`), [GMO Flatt Security](https://flatt.tech/research/posts/pyxcp-pypi-supply-chain-attack/) and [Patronum](https://patronum.si/blog/pyxcp-pypi-trusted-publishing-compromise) (both versions).
+
+We would add two things so the bad versions cannot come back: clear the `pip` and `uv` caches and purge `0.31.1` and `0.31.2` from any mirror, and block `deployreport[.]io` with its subdomains and `65.108.137[.]221` in DNS and at your proxy.
 
 #### Your own release pipeline
 
@@ -226,7 +232,7 @@ publish:
 
 - `pyxcp` `0.31.1` and `0.31.2` on PyPI start a second program when the package is imported. Both are off PyPI; pin `0.31.0` with hashes.
 - A pipeline or test bench that ran an unpinned `pip install pyxcp` on December 9 should check its logs and treat any machine that imported a bad version as compromised.
-- Look for `pyxcp-tcg` and `_xcp_daq_stub` files before anything else, and rotate secrets from a clean device.
+- Going back to `0.31.0` does not clean a Linux machine: look for `pip-http-cache` and `pip-cache-upd` as well as `pyxcp-tcg` and `_xcp_daq_stub`, rebuild, and rotate secrets from a clean device.
 - Trusted publishing removed the need for a PyPI token, not the risk: the release came out of the project's own workflow with valid provenance.
 - If you publish packages, release from tags only, put a required reviewer on the publish environment, and turn admin bypass off.
 - Protect your default branch, and delete registry passwords you no longer use: a throwaway branch printed this project's old one a week before the release.
@@ -236,4 +242,4 @@ publish:
 - Install the Plumber app to analyze and fix your pipelines: [github.com/apps/plumber-agent](https://github.com/apps/plumber-agent)
 - Scan your pipelines with the open source CLI: [/docs/cli/github](/docs/cli/github)
 - Star [getplumber/plumber](https://github.com/getplumber/plumber)
-- Sources: [Endor Labs analysis](https://www.endorlabs.com/learn/pyxcp-0-31-1-a-hijacked-maintainer-account-turned-a-signed-pypi-release-into-an-import-time-dropper), [pyxcp issue #351](https://github.com/christoph2/pyxcp/issues/351), [pyxcp issue #353](https://github.com/christoph2/pyxcp/issues/353), [pull request #352](https://github.com/christoph2/pyxcp/pull/352), [pull request #354](https://github.com/christoph2/pyxcp/pull/354), [release run 48196225369](https://github.com/christoph2/pyxcp/actions/runs/48196225369), [release run 48347658343](https://github.com/christoph2/pyxcp/actions/runs/48347658343), [commit 0b4814a](https://github.com/christoph2/pyxcp/commit/0b4814a2baade12eb52b28d616338fecd6ab9a64), [pythonapp.yml at 0b4814a](https://github.com/christoph2/pyxcp/blob/0b4814a2baade12eb52b28d616338fecd6ab9a64/.github/workflows/pythonapp.yml), [PyPI project page](https://pypi.org/project/pyxcp/), [PyPI 0.31.2 (quarantined)](https://pypi.org/project/pyxcp/0.31.2/)
+- Sources: [Endor Labs analysis](https://www.endorlabs.com/learn/pyxcp-0-31-1-a-hijacked-maintainer-account-turned-a-signed-pypi-release-into-an-import-time-dropper), [GMO Flatt Security analysis](https://flatt.tech/research/posts/pyxcp-pypi-supply-chain-attack/), [Patronum analysis](https://patronum.si/blog/pyxcp-pypi-trusted-publishing-compromise), [pyxcp issue #351](https://github.com/christoph2/pyxcp/issues/351), [pyxcp issue #353](https://github.com/christoph2/pyxcp/issues/353), [pull request #352](https://github.com/christoph2/pyxcp/pull/352), [pull request #354](https://github.com/christoph2/pyxcp/pull/354), [release run 48196225369](https://github.com/christoph2/pyxcp/actions/runs/48196225369), [release run 48347658343](https://github.com/christoph2/pyxcp/actions/runs/48347658343), [commit 0b4814a](https://github.com/christoph2/pyxcp/commit/0b4814a2baade12eb52b28d616338fecd6ab9a64), [pythonapp.yml at 0b4814a](https://github.com/christoph2/pyxcp/blob/0b4814a2baade12eb52b28d616338fecd6ab9a64/.github/workflows/pythonapp.yml), [PyPI project page](https://pypi.org/project/pyxcp/), [PyPI 0.31.2 (quarantined)](https://pypi.org/project/pyxcp/0.31.2/)
