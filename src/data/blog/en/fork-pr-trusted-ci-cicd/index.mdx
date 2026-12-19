@@ -1,0 +1,221 @@
+---
+title: "A pull request was enough: fork code in trusted CI"
+description: "One GitHub account opened 20 pull requests on 11 open source projects, and CI or preview builds ran its code in 9 of them, per SafeDep. How to check your workflows and your Vercel or Netlify previews, and what to rotate."
+draft: false
+authors:
+  - plumber
+pubDate: 2026-12-19
+heroImage: ./heroImage.png
+categories:
+  - "News"
+  - "CI/CD"
+  - "Security"
+  - "Supply Chain"
+  - "GitHub Actions"
+  - "GitLab"
+---
+
+On December 18 and 19, 2026, one GitHub account opened 20 pull requests on 11 open source projects, in just under 24 hours. None was merged. Per [SafeDep](https://safedep.io/blog/fork-pull-request-secret-theft-gemini-cli-supabase), CI or a preview build ran the attacker's code in 9 of the 11 projects, including Gemini CLI, Supabase, MUI and the Node.js website.
+
+The attack needed no stolen maintainer account and no poisoned package. The pipeline was the door, and opening a pull request was enough to walk through it.
+
+## What happened
+
+![The attack path, step by step: a pull request from a fork, then two doors, a workflow_run job that checks out fork code next to a secret and a preview build that runs the fork's build command, then the same five steps inside your own repository](./attack-path.svg)
+
+**The pull requests**
+
+- The first opened on December 18 at 17:52 UTC, the last on December 19 at 17:50 UTC. All 20 came from `massimotest2028`, an account created on October 4, and all are closed ([GitHub search](https://api.github.com/search/issues?q=author:massimotest2028)).
+- Many used dull titles such as "draft build verification" and were closed within a minute or two.
+
+**Door one: `workflow_run`**
+
+- **Gemini CLI.** A harmless `pull_request` workflow runs first. A second one, [`chained_e2e.yml`](https://github.com/google-gemini/gemini-cli/blob/053ce2762f7660e4a00de481240032db2a8efdd1/.github/workflows/chained_e2e.yml), then starts on `workflow_run`, checks out the pull request's commit and runs its scripts in a job that holds `GEMINI_API_KEY`.
+- [PR #30935](https://github.com/google-gemini/gemini-cli/pull/30935) was open for 13 seconds. The [privileged run](https://github.com/google-gemini/gemini-cli/actions/runs/50371152609) started 5 seconds after it closed. Per SafeDep, the API key left the job encrypted, inside a public build artifact that only the attacker can decrypt.
+- **Genesis.** [`nyx_plugin.yml`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/.github/workflows/nyx_plugin.yml) also runs on `workflow_run`, checks out the fork and installs it. Per SafeDep, the code collected the names of environment variables and the lengths of tokens, not their values, plus details of a private plugin repository: recent commits, file list, README and `pyproject.toml`.
+
+**Door two: preview builds**
+
+- Seven projects build a preview of each pull request on Vercel or Netlify: Supabase, Excalidraw, tRPC, Chakra UI, the Node.js website, the Strapi documentation and MUI. The attacker changed the build command.
+- On the six Vercel projects, Vercel reported a deployment in progress 4 to 7 seconds after each pull request opened, going by the commit statuses on GitHub ([Excalidraw example](https://api.github.com/repos/excalidraw/excalidraw/commits/2c0441bd3fbc199e4ff90df6cd18fabca31ff031/statuses)).
+- Per SafeDep, the scripts read the build environment and sent it, encrypted, to the public service `ntfy.sh`. What each upload held is not public. For MUI, the [issue opened by a SafeDep engineer](https://github.com/mui/material-ui/issues/50172) says the log showed no site environment variables exposed.
+
+**What did not work, and what is not known**
+
+- Two attempts failed: on `njayp/ophis` and `imjasonh/gcp-metrics-action`, per SafeDep, the workflow never started.
+- SafeDep could not confirm whether a separate attempt to write to Gemini CLI's shared Actions cache succeeded.
+- When we checked, at about 19:25 UTC on December 19, neither workflow file had changed since the attack, and we found no public statement from the projects.
+
+## The Plumber take
+
+**`workflow_run` is the safe pattern, until it checks out the fork.** The usual advice is to split the work: an unprivileged workflow handles the pull request, a privileged one follows. Both projects had split theirs. Then the privileged half fetched the fork's code and ran it, which puts everything back in one place. GitHub's own guide is blunt: workflows on these triggers "must not explicitly check out untrusted code, including from pull request forks".
+
+**A guardrail you switch off is a comment.** `actions/checkout` v7 refuses this checkout by default, as [we covered in June](/blog/github-actions-checkout-v7-pwn-request). Genesis runs v7 and sets `allow-unsafe-pr-checkout: true`. The file explains why: the token is used before any fork code runs. The reasoning was careful about the token. It did not cover the private code already sitting on the same disk. Gemini CLI pins checkout to a commit it labels v5, and a pinned commit does not pick up a new refusal by itself.
+
+**Your preview host is part of your CI.** It clones code, runs a build command and holds credentials. It just has no file in `.github/workflows`, so workflow reviews never see it. Vercel and Netlify both document an approval step for deploys from forks. Whether these projects had turned it off is not public. Check yours.
+
+**Popular does not mean hardened.** Seven of the nine projects have more than 10,000 stars. In our [State of CI/CD Security 2026](/blog/state-of-cicd-security-2026) research, 80% of GitHub projects above that line grade D or E.
+
+**Closing the pull request stops nothing.** By the time someone reads the title, the build is over. "Were we exposed?" has to be answered from run history, and it should take an hour, not a week.
+
+## Are you exposed?
+
+### The 60-second check
+
+<Aside variant="caution" title="Three quick checks">
+
+**1. Did this account reach you?** Search your organization's public repositories:
+
+~~~bash
+gh api 'search/issues?q=is:pr+author:massimotest2028+org:YOUR_ORG' \
+  --jq '.items[] | [.created_at, .html_url, .title] | @tsv'
+~~~
+
+No result means this account left no visible pull request. It does not mean the door is closed.
+
+**2. Can fork code reach your secrets?** In each repository:
+
+~~~bash
+grep -rlE 'workflow_run|pull_request_target' .github/workflows \
+  | xargs grep -HnE 'allow-unsafe-pr-checkout: *true|head_sha|head_branch|head_repository|head\.(sha|ref)|head_ref|outputs\.(sha|ref|repository)'
+~~~
+
+Read every hit. If the value feeds a checkout, and the job then installs, builds or tests, fork code runs with that job's secrets.
+
+**3. Your pipeline config**: run `plumber analyze github.com/OWNER/REPO` or get [your score](https://score.getplumber.io/github.com/OWNER/REPO). `ISSUE-802` flags a `workflow_run` job that checks out the fork's commit directly, as Genesis does. `ISSUE-804` does the same for `pull_request_target`. The documentation of `ISSUE-802` does not mention a commit passed through another job's output, as in Gemini CLI, so keep check 2. Plumber does not read Vercel or Netlify settings: check those by hand, below.
+
+</Aside>
+
+### Detailed check
+
+Two questions, in this order:
+
+- **Exposed today**: can a pull request from a stranger run code next to a secret?
+- **Exposed already**: did one do it?
+
+A safe configuration today does not prove that nobody used the old one.
+
+#### GitHub Actions
+
+List recent privileged runs and who triggered them:
+
+~~~bash
+gh api 'repos/OWNER/REPO/actions/runs?event=workflow_run&created=%3E%3D2026-12-18&per_page=100' \
+  --jq '.workflow_runs[] | [.id, .created_at, .actor.login, .name] | @tsv'
+~~~
+
+Repeat with `event=pull_request_target`. For each account you do not know, open the run and look at what it checked out and which artifacts it uploaded. The job may look like an ordinary failure.
+
+If fork code ran in a job with secrets:
+
+1. Disable the workflow first (`gh workflow disable <file>`), or the new secret can leak the same way.
+2. Revoke and replace every secret that job could read, and check how the old ones were used.
+3. Delete the artifacts of that run and any Actions cache written since.
+
+Then open Settings > Actions > General. "Approval for running fork pull request workflows from contributors" should be set to "Require approval for all external contributors". This is not enough alone: GitHub documents that `pull_request_target` workflows "will always run, regardless of approval settings".
+
+#### Vercel and Netlify
+
+- **Vercel**: Project Settings > Security, and confirm Git Fork Protection is on. Per [Vercel](https://vercel.com/docs/project-configuration/security-settings), it requires "authorization from you or a Team Member to deploy the pull request".
+- **Netlify**: Project configuration > Developer settings > Continuous deployment > Untrusted deploys policy, and choose "Require approval". Per [Netlify](https://docs.netlify.com/deploy/deploy-overview/), that is the default.
+- See what ran on a fork's pull request, with its last commit: `gh api repos/OWNER/REPO/commits/<SHA>/statuses --jq '.[] | [.created_at, .context, .state] | @tsv'`. A deployment marked `failure` may still have run the code: every targeted build here ended that way.
+- If one ran without approval, turn approval on, then replace the variables previews can read, the host's own tokens, and any cloud role that trusts its OIDC tokens.
+
+#### GitLab CI
+
+By default, a merge request from a fork runs in the fork, with the fork's variables. The risk starts when a project member runs the pipeline in the parent project. [GitLab](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/) warns that such a merge request "can contain malicious code that tries to steal secrets in the parent project when the pipeline runs, even before merge". Read the diff first, including `.gitlab-ci.yml`, `package.json` and build scripts.
+
+## The fix that would have stopped it
+
+GitHub Actions, before (simplified from the two workflows):
+
+~~~yaml
+on:
+  workflow_run:
+    workflows: ["PR checks"]
+    types: [completed]
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.event.workflow_run.head_repository.full_name }}
+          ref: ${{ github.event.workflow_run.head_sha }}   # the fork's code
+          allow-unsafe-pr-checkout: true
+      - run: npm ci && npm run evals                       # runs it
+        env:
+          API_KEY: ${{ secrets.API_KEY }}                  # next to the secret
+~~~
+
+After: fork code runs without secrets, and the job with the secret only accepts your own branches.
+
+~~~yaml
+# pr.yml: any pull request, no secrets
+name: PR checks
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@<full-commit-sha>  # v7
+        with:
+          persist-credentials: false
+      - run: npm ci && npm test
+~~~
+
+~~~yaml
+# evals.yml: same repository only
+name: Evals
+on:
+  workflow_run:
+    workflows: ["PR checks"]
+    types: [completed]
+permissions:
+  contents: read
+jobs:
+  evals:
+    if: github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    environment: evals            # required reviewer
+    steps:
+      - uses: actions/checkout@<full-commit-sha>  # v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - run: npm ci && npm run evals
+        env:
+          API_KEY: ${{ secrets.API_KEY }}         # environment secret
+~~~
+
+To run evals on an outside contribution, a maintainer reads it and pushes it to a branch of the main repository.
+
+GitLab CI, same idea:
+
+~~~yaml
+evals:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_PROJECT_PATH == $CI_PROJECT_PATH
+  script:
+    - npm ci && npm run evals
+~~~
+
+This rule prevents accidents. It does not stop an attacker, because a fork's merge request can edit `.gitlab-ci.yml` too. The protection is not running a fork's pipeline in the parent project before reading it.
+
+## Key takeaways
+
+- One account opened 20 pull requests on 11 projects in under 24 hours. Per SafeDep, its code ran in 9 of them. Nothing had to be merged.
+- Never check out fork code in a `workflow_run` or `pull_request_target` job that holds a secret, or private code.
+- Search your workflows for `allow-unsafe-pr-checkout: true`, and treat each one as an open door until someone proves otherwise.
+- Vercel and Netlify previews are CI. Require approval for builds from forks, and give previews only the variables they need.
+- A closed pull request can still have a run in progress. Check your run history, not the list of open pull requests.
+- If fork code ran next to a secret, disable the workflow first, then rotate.
+
+## Next steps
+
+- Install the Plumber app to analyze and fix your pipelines: [github.com/apps/plumber-agent](https://github.com/apps/plumber-agent)
+- Scan your pipelines with the open source CLI: [/docs/cli/github](/docs/cli/github)
+- Star [getplumber/plumber](https://github.com/getplumber/plumber)
+- Sources: [SafeDep](https://safedep.io/blog/fork-pull-request-secret-theft-gemini-cli-supabase), [gemini-cli PR #30935](https://github.com/google-gemini/gemini-cli/pull/30935), [gemini-cli run 50371152609](https://github.com/google-gemini/gemini-cli/actions/runs/50371152609), [gemini-cli issue #30958](https://github.com/google-gemini/gemini-cli/issues/30958), [genesis-world PR #4157](https://github.com/Genesis-Embodied-AI/genesis-world/pull/4157), [genesis-world run 50492749505](https://github.com/Genesis-Embodied-AI/genesis-world/actions/runs/50492749505), [material-ui issue #50172](https://github.com/mui/material-ui/issues/50172), [actions/checkout](https://github.com/actions/checkout), [GitHub Docs, secure use](https://docs.github.com/en/actions/reference/security/secure-use), [GitHub Docs, Actions settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository), [Vercel](https://vercel.com/docs/project-configuration/security-settings), [Netlify](https://docs.netlify.com/deploy/deploy-overview/), [GitLab](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/)
