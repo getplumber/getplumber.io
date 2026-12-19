@@ -25,13 +25,14 @@ The attack needed no stolen maintainer account and no poisoned package. The pipe
 
 **The pull requests**
 
-- The first opened on December 18 at 17:52 UTC, the last on December 19 at 17:50 UTC. All 20 came from `massimotest2028`, an account created on October 4, and all are closed ([GitHub search](https://api.github.com/search/issues?q=author:massimotest2028)).
+- The first opened on December 18 at 17:52 UTC, the last on December 19 at 17:50 UTC. All 20 came from `massimotest2028`, an account created on October 4, and all were closed the last time we could read them.
 - Many used dull titles such as "draft build verification" and were closed within a minute or two.
+- **The evidence is going away.** By about 20:45 UTC on December 19, the account's page returned a 404. So did the nine pull requests we re-checked, and the privileged runs on Gemini CLI and Genesis described below. The times in this article are the ones GitHub showed before that. Why they are gone is not public.
 
 **Door one: `workflow_run`**
 
 - **Gemini CLI.** A harmless `pull_request` workflow runs first. A second one, [`chained_e2e.yml`](https://github.com/google-gemini/gemini-cli/blob/053ce2762f7660e4a00de481240032db2a8efdd1/.github/workflows/chained_e2e.yml), then starts on `workflow_run`, checks out the pull request's commit and runs its scripts in a job that holds `GEMINI_API_KEY`.
-- [PR #30935](https://github.com/google-gemini/gemini-cli/pull/30935) was open for 13 seconds. The [privileged run](https://github.com/google-gemini/gemini-cli/actions/runs/50371152609) started 5 seconds after it closed. Per SafeDep, the API key left the job encrypted, inside a public build artifact that only the attacker can decrypt.
+- Pull request #30935 was open for 13 seconds. The privileged run (50371152609) started 5 seconds after it closed. Per SafeDep, the API key left the job encrypted, inside a public build artifact that only the attacker can decrypt.
 - **Genesis.** [`nyx_plugin.yml`](https://github.com/Genesis-Embodied-AI/genesis-world/blob/main/.github/workflows/nyx_plugin.yml) also runs on `workflow_run`, checks out the fork and installs it. Per SafeDep, the code collected the names of environment variables and the lengths of tokens, not their values, plus details of a private plugin repository: recent commits, file list, README and `pyproject.toml`.
 
 **Door two: preview builds**
@@ -44,7 +45,7 @@ The attack needed no stolen maintainer account and no poisoned package. The pipe
 
 - Two attempts failed: on `njayp/ophis` and `imjasonh/gcp-metrics-action`, per SafeDep, the workflow never started.
 - SafeDep could not confirm whether a separate attempt to write to Gemini CLI's shared Actions cache succeeded.
-- When we checked, at about 19:25 UTC on December 19, neither workflow file had changed since the attack, and we found no public statement from the projects.
+- When we checked, at about 20:40 UTC on December 19, neither workflow file had changed since the attack, and we found no public statement from the projects.
 
 ## The Plumber take
 
@@ -56,7 +57,7 @@ The attack needed no stolen maintainer account and no poisoned package. The pipe
 
 **Popular does not mean hardened.** Seven of the nine projects have more than 10,000 stars. In our [State of CI/CD Security 2026](/blog/state-of-cicd-security-2026) research, 80% of GitHub projects above that line grade D or E.
 
-**Closing the pull request stops nothing.** By the time someone reads the title, the build is over. "Were we exposed?" has to be answered from run history, and it should take an hour, not a week.
+**Closing the pull request stops nothing.** By the time someone reads the title, the build is over. And here the public trace did not last either: the pull requests and runs we re-checked were gone from GitHub about a day after the first attack. "Were we exposed?" has to be answered from records you keep yourself.
 
 ## Are you exposed?
 
@@ -64,14 +65,12 @@ The attack needed no stolen maintainer account and no poisoned package. The pipe
 
 <Aside variant="caution" title="Three quick checks">
 
-**1. Did this account reach you?** Search your organization's public repositories:
+**1. Did this account reach you?** Do not rely on a GitHub search: the account and the pull requests we re-checked now return a 404, so an empty result proves nothing. Look where copies stay:
 
-~~~bash
-gh api 'search/issues?q=is:pr+author:massimotest2028+org:YOUR_ORG' \
-  --jq '.items[] | [.created_at, .html_url, .title] | @tsv'
-~~~
+- your mailbox and chat, for GitHub notifications that mention `massimotest2028`;
+- the deployment list in Vercel or Netlify, for builds from a fork on December 18 and 19.
 
-No result means this account left no visible pull request. It does not mean the door is closed.
+Finding nothing does not mean the door is closed.
 
 **2. Can fork code reach your secrets?** In each repository:
 
@@ -106,11 +105,13 @@ gh api 'repos/OWNER/REPO/actions/runs?event=workflow_run&created=%3E%3D2026-12-1
 
 Repeat with `event=pull_request_target`. For each account you do not know, open the run and look at what it checked out and which artifacts it uploaded. The job may look like an ordinary failure.
 
+An empty list is not proof. The two privileged runs from this attack, on Gemini CLI and Genesis, no longer open on GitHub. If a workflow could run fork code next to a secret on December 18 or 19, and you cannot show that it did not, treat that secret as exposed.
+
 If fork code ran in a job with secrets:
 
 1. Disable the workflow first (`gh workflow disable <file>`), or the new secret can leak the same way.
 2. Revoke and replace every secret that job could read, and check how the old ones were used.
-3. Delete the artifacts of that run and any Actions cache written since.
+3. Save the run's logs, then delete its artifacts, if the run is still there, and any Actions cache written since.
 
 Then open Settings > Actions > General. "Approval for running fork pull request workflows from contributors" should be set to "Require approval for all external contributors". This is not enough alone: GitHub documents that `pull_request_target` workflows "will always run, regardless of approval settings".
 
@@ -210,7 +211,7 @@ This rule prevents accidents. It does not stop an attacker, because a fork's mer
 - Never check out fork code in a `workflow_run` or `pull_request_target` job that holds a secret, or private code.
 - Search your workflows for `allow-unsafe-pr-checkout: true`, and treat each one as an open door until someone proves otherwise.
 - Vercel and Netlify previews are CI. Require approval for builds from forks, and give previews only the variables they need.
-- A closed pull request can still have a run in progress. Check your run history, not the list of open pull requests.
+- A closed pull request can still have a run in progress. Check your run history, not the list of open pull requests, and do it early: here, the runs and pull requests we re-checked were gone from GitHub about a day later.
 - If fork code ran next to a secret, disable the workflow first, then rotate.
 
 ## Next steps
@@ -218,4 +219,4 @@ This rule prevents accidents. It does not stop an attacker, because a fork's mer
 - Install the Plumber app to analyze and fix your pipelines: [github.com/apps/plumber-agent](https://github.com/apps/plumber-agent)
 - Scan your pipelines with the open source CLI: [/docs/cli/github](/docs/cli/github)
 - Star [getplumber/plumber](https://github.com/getplumber/plumber)
-- Sources: [SafeDep](https://safedep.io/blog/fork-pull-request-secret-theft-gemini-cli-supabase), [gemini-cli PR #30935](https://github.com/google-gemini/gemini-cli/pull/30935), [gemini-cli run 50371152609](https://github.com/google-gemini/gemini-cli/actions/runs/50371152609), [gemini-cli issue #30958](https://github.com/google-gemini/gemini-cli/issues/30958), [genesis-world PR #4157](https://github.com/Genesis-Embodied-AI/genesis-world/pull/4157), [genesis-world run 50492749505](https://github.com/Genesis-Embodied-AI/genesis-world/actions/runs/50492749505), [material-ui issue #50172](https://github.com/mui/material-ui/issues/50172), [actions/checkout](https://github.com/actions/checkout), [GitHub Docs, secure use](https://docs.github.com/en/actions/reference/security/secure-use), [GitHub Docs, Actions settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository), [Vercel](https://vercel.com/docs/project-configuration/security-settings), [Netlify](https://docs.netlify.com/deploy/deploy-overview/), [GitLab](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/)
+- Sources: [SafeDep](https://safedep.io/blog/fork-pull-request-secret-theft-gemini-cli-supabase), [gemini-cli issue #30958](https://github.com/google-gemini/gemini-cli/issues/30958), [material-ui issue #50172](https://github.com/mui/material-ui/issues/50172), [actions/checkout](https://github.com/actions/checkout), [GitHub Docs, secure use](https://docs.github.com/en/actions/reference/security/secure-use), [GitHub Docs, Actions settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository), [Vercel](https://vercel.com/docs/project-configuration/security-settings), [Netlify](https://docs.netlify.com/deploy/deploy-overview/), [GitLab](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/)
