@@ -32,7 +32,7 @@ Since December 13, 2026, a group of new GitHub accounts has been opening issues 
 
 **What leaked**
 
-- Six repositories have the command's output in a public log. OpenSourceMalware withholds their names until the maintainers can act. The logs of a seventh have been removed.
+- Six repositories have the command's output in a public log. OpenSourceMalware withholds their names until the maintainers can act. A seventh, confirmed by an independent researcher, has had its logs removed.
 - In one, the output contained a repository secret, a Mattermost webhook URL.
 - In two, it contained the job's `GITHUB_TOKEN`. One of those tokens could push to the repository while the job ran. The write-up does not say that a push happened.
 - In the other three, the step held no secret. Later steps of the same job did, and a command that writes to `$GITHUB_ENV` could reach them.
