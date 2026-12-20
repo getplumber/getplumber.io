@@ -28,6 +28,7 @@ The attack needed no stolen maintainer account and no poisoned package. The pipe
 - The first opened on December 18 at 17:52 UTC, the last on December 19 at 17:50 UTC. All 20 came from `massimotest2028`, an account created on October 4, and all were closed the last time we could read them.
 - Many used dull titles such as "draft build verification" and were closed within a minute or two.
 - **The evidence is going away.** By about 20:45 UTC on December 19, the account's page returned a 404. So did the nine pull requests we re-checked, and the privileged runs on Gemini CLI and Genesis described below. The times in this article are the ones GitHub showed before that. The Node.js team's report says GitHub "appears to have banned" the account. The commits are still there: OX Security found them under `refs/pull/<N>/head` in the targeted repositories, and we confirmed it for Gemini CLI #30935 and nodejs.org #9413.
+- **The artifacts outlived the runs.** [StepSecurity](https://www.stepsecurity.io/blog/massimotest2028-pull-request-ci-attack) found the attacker's two artifacts still listed. At about 07:15 UTC on December 20, GitHub's API still showed both, while their runs returned a 404. They expire on December 25 (Gemini CLI) and December 26 (Genesis).
 
 **Door one: `workflow_run`**
 
@@ -39,14 +40,15 @@ The attack needed no stolen maintainer account and no poisoned package. The pipe
 
 - Seven projects build a preview of each pull request on Vercel or Netlify: Supabase, Excalidraw, tRPC, Chakra UI, the Node.js website, the Strapi documentation and MUI. The attacker changed the build command.
 - On the six Vercel projects, Vercel reported a deployment in progress 4 to 7 seconds after each pull request opened, going by the commit statuses on GitHub ([Excalidraw example](https://api.github.com/repos/excalidraw/excalidraw/commits/2c0441bd3fbc199e4ff90df6cd18fabca31ff031/statuses)).
-- Per SafeDep, the scripts read the build environment and sent it, encrypted, to the public service `ntfy.sh`. SafeDep now lists six of the seven projects as "Data sent (secrets unconfirmed)". For MUI, one of those six, the [issue opened by a SafeDep engineer](https://github.com/mui/material-ui/issues/50172) says the log showed no site environment variables exposed.
+- Per SafeDep, the scripts read the build environment and sent it, encrypted, to the public service `ntfy.sh`. SafeDep now lists six of the seven projects as "Data sent (secrets unconfirmed)". For MUI, one of those six, the [issue opened by a SafeDep engineer](https://github.com/mui/material-ui/issues/50172) says the log showed no site environment variables exposed. StepSecurity is more careful on all seven: its preview-build findings are "inferred, not confirmed", because public data does not show the upload.
 - **Node.js is the seventh: no secrets.** SafeDep first listed nodejs.org as leaked, and now lists it as "No secrets (confirmed by nodejs.org)". The [Node.js incident report](https://github.com/nodejs/web-team/blob/main/incidents/2026-12-19.md) confirms that the preview build ran the script and uploaded a file, and says no secrets were stolen, because that environment holds "only public-by-design environment variables". The team bases this on its Vercel configuration: the uploaded file is encrypted and nobody but the attacker can open it.
 
 **What did not work, and what is not known**
 
-- Two attempts failed: on `njayp/ophis` and `imjasonh/gcp-metrics-action`, per SafeDep, the workflow never started. Both relied on `pull_request_target`, which GitHub [blocks by default in public repositories](https://blog.github.com/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2/) since December 2, 2026. [OX Security](https://www.ox.security/blog/fork-pull-requests-build-secrets-aws-credentials/) notes that both attempts failed at startup.
+- Two attempts failed: on `njayp/ophis` and `imjasonh/gcp-metrics-action`, per SafeDep, the workflow never started. Both relied on `pull_request_target`, which GitHub [blocks by default in public repositories](https://blog.github.com/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2/) since December 2, 2026. [OX Security](https://www.ox.security/blog/fork-pull-requests-build-secrets-aws-credentials/) notes that both attempts failed at startup. StepSecurity says it cannot tell whether the code ran there.
 - SafeDep could not confirm whether a separate attempt to write to Gemini CLI's shared Actions cache succeeded.
-- When we checked, at about 03:15 UTC on December 20, neither workflow file had changed since the attack. The only project statement we found was the one from Node.js.
+- The list may be incomplete. StepSecurity warns that "there may be more targets we can't see".
+- When we checked, at about 07:10 UTC on December 20, neither workflow file had changed since the attack. The only project statement we found was the one from Node.js.
 
 ## The Plumber take
 
@@ -106,13 +108,23 @@ gh api 'repos/OWNER/REPO/actions/runs?event=workflow_run&created=%3E%3D2026-12-1
 
 Repeat with `event=pull_request_target`. For each account you do not know, open the run and look at what it checked out and which artifacts it uploaded. The job may look like an ordinary failure.
 
-An empty list is not proof. The two privileged runs from this attack, on Gemini CLI and Genesis, no longer open on GitHub. If a workflow could run fork code next to a secret on December 18 or 19, and you cannot show that it did not, treat that secret as exposed.
+An empty list is not proof. The two privileged runs from this attack, on Gemini CLI and Genesis, no longer open on GitHub. Their artifacts are still listed, so check those too:
+
+~~~bash
+gh api --paginate 'repos/OWNER/REPO/actions/artifacts?per_page=100' \
+  --jq '.artifacts[] | select(.created_at >= "2026-12-18") | [.id, .created_at, .expires_at, .name, .workflow_run.id] | @tsv'
+~~~
+
+The last column is the run. If `gh api repos/OWNER/REPO/actions/runs/<RUN_ID>` returns a 404 for an artifact that still exists, somebody or something removed the run: look at that one first. Artifacts expire, so do this now.
+
+If a workflow could run fork code next to a secret on December 18 or 19, and you cannot show that it did not, treat that secret as exposed.
 
 If fork code ran in a job with secrets:
 
 1. Disable the workflow first (`gh workflow disable <file>`), or the new secret can leak the same way.
 2. Revoke and replace every secret that job could read, and check how the old ones were used.
-3. Save the run's logs, then delete its artifacts, if the run is still there, and any Actions cache written since.
+3. Save the run's logs if they are still there, and a copy of its artifacts as evidence. Do not run anything from them.
+4. Delete those artifacts, even if the run is gone: `gh api -X DELETE repos/OWNER/REPO/actions/artifacts/<ARTIFACT_ID>`. Then delete any Actions cache written since.
 
 Then open Settings > Actions > General. "Approval for running fork pull request workflows from contributors" should be set to "Require approval for all external contributors". This is not enough alone: GitHub documents that `pull_request_target` workflows "will always run, regardless of approval settings".
 
@@ -122,6 +134,7 @@ Since December 2, 2026, a separate default blocks `pull_request_target` in publi
 
 - **Vercel**: Project Settings > Security, and confirm Git Fork Protection is on. Per [Vercel](https://vercel.com/docs/project-configuration/security-settings), it requires "authorization from you or a Team Member to deploy the pull request".
 - **Netlify**: Project configuration > Developer settings > Continuous deployment > Untrusted deploys policy, and choose "Require approval". Per [Netlify](https://docs.netlify.com/deploy/deploy-overview/), that is the default.
+- **Do not count on the build command in your dashboard.** StepSecurity advises setting it there and requiring approval for fork builds. The approval is the part that holds: a `buildCommand` in `vercel.json` [overrides the project setting](https://vercel.com/docs/project-configuration/vercel-json), `netlify.toml` [overrides the Netlify UI](https://docs.netlify.com/build/configure-builds/file-based-configuration/), and a pull request can edit both files.
 - See what ran on a fork's pull request, with its last commit: `gh api repos/OWNER/REPO/commits/<SHA>/statuses --jq '.[] | [.created_at, .context, .state] | @tsv'`. A deployment marked `failure` may still have run the code: every targeted build here ended that way.
 - If one ran without approval, list what previews can read, including what the host adds by itself. If any of it is secret, turn approval on first, then replace those values and any host token you can revoke, and review every cloud role that trusts the host's OIDC tokens.
 - If previews must build forks without approval, keep only values you would publish in that environment.
@@ -215,7 +228,7 @@ This rule prevents accidents. It does not stop an attacker, because a fork's mer
 - Never check out fork code in a `workflow_run` or `pull_request_target` job that holds a secret, or private code.
 - Search your workflows for `allow-unsafe-pr-checkout: true`, and treat each one as an open door until someone proves otherwise.
 - Vercel and Netlify previews are CI. Require approval for builds from forks, or keep every secret out of previews, as Node.js says it does.
-- A closed pull request can still have a run in progress. Check your run history, not the list of open pull requests, and do it early: here, the runs and pull requests we re-checked were gone from GitHub about a day later.
+- A closed pull request can still have a run in progress. Check your run history and your artifacts, not the list of open pull requests, and do it early: here, the runs and pull requests we re-checked were gone from GitHub about a day later, and the artifacts expire within a week.
 - If fork code ran next to a secret, disable the workflow first, then rotate.
 
 ## Next steps
@@ -223,4 +236,4 @@ This rule prevents accidents. It does not stop an attacker, because a fork's mer
 - Install the Plumber app to analyze and fix your pipelines: [github.com/apps/plumber-agent](https://github.com/apps/plumber-agent)
 - Scan your pipelines with the open source CLI: [/docs/cli/github](/docs/cli/github)
 - Star [getplumber/plumber](https://github.com/getplumber/plumber)
-- Sources: [SafeDep](https://safedep.io/blog/fork-pull-request-secret-theft-gemini-cli-supabase), [Node.js incident report](https://github.com/nodejs/web-team/blob/main/incidents/2026-12-19.md), [Node.js public reply](https://github.com/nodejs/nodejs.org/issues/9414#issuecomment-7877737709), [OX Security](https://www.ox.security/blog/fork-pull-requests-build-secrets-aws-credentials/), [GitHub changelog, pull_request_target](https://blog.github.com/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2/), [gemini-cli issue #30958](https://github.com/google-gemini/gemini-cli/issues/30958), [material-ui issue #50172](https://github.com/mui/material-ui/issues/50172), [actions/checkout](https://github.com/actions/checkout), [GitHub Docs, secure use](https://docs.github.com/en/actions/reference/security/secure-use), [GitHub Docs, Actions settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository), [Vercel](https://vercel.com/docs/project-configuration/security-settings), [Netlify](https://docs.netlify.com/deploy/deploy-overview/), [GitLab](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/)
+- Sources: [SafeDep](https://safedep.io/blog/fork-pull-request-secret-theft-gemini-cli-supabase), [StepSecurity](https://www.stepsecurity.io/blog/massimotest2028-pull-request-ci-attack), [Vercel, vercel.json](https://vercel.com/docs/project-configuration/vercel-json), [Netlify, netlify.toml](https://docs.netlify.com/build/configure-builds/file-based-configuration/), [GitHub Docs, artifacts API](https://docs.github.com/en/rest/actions/artifacts), [Node.js incident report](https://github.com/nodejs/web-team/blob/main/incidents/2026-12-19.md), [Node.js public reply](https://github.com/nodejs/nodejs.org/issues/9414#issuecomment-7877737709), [OX Security](https://www.ox.security/blog/fork-pull-requests-build-secrets-aws-credentials/), [GitHub changelog, pull_request_target](https://blog.github.com/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2/), [gemini-cli issue #30958](https://github.com/google-gemini/gemini-cli/issues/30958), [material-ui issue #50172](https://github.com/mui/material-ui/issues/50172), [actions/checkout](https://github.com/actions/checkout), [GitHub Docs, secure use](https://docs.github.com/en/actions/reference/security/secure-use), [GitHub Docs, Actions settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository), [Vercel](https://vercel.com/docs/project-configuration/security-settings), [Netlify](https://docs.netlify.com/deploy/deploy-overview/), [GitLab](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/)
