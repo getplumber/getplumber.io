@@ -31,7 +31,7 @@ sets anything else.
 |---|---|---|
 | `PLUMBER_BASE_URL` | `http://localhost:8080` | The public origin of this install, no trailing slash. It is what the browser, the OAuth redirect and the pipelines address |
 | `PLUMBER_TOKEN_ENCRYPTION_KEY` | (none) | AES-256-GCM key sealing every stored GitLab secret and token: **exactly 64 hex characters** (`openssl rand -hex 32`). Cannot be rotated in place, back it up |
-| `PLUMBER_DB_HOST` | `localhost` | PostgreSQL host |
+| `PLUMBER_DB_HOST` | `localhost` | PostgreSQL host. The server must be PostgreSQL 15 or later |
 | `PLUMBER_DB_PORT` | `5432` | PostgreSQL port |
 | `PLUMBER_DB_USER` | `plumber` | PostgreSQL user |
 | `PLUMBER_DB_PASSWORD` | `plumber` | PostgreSQL password. Always set your own |

@@ -50,6 +50,10 @@ The installation is not behaving as expected? Here are the common errors and how
   The update check URL must be an `https://` URL, or the literal string `off` to disable the check
   entirely (air-gapped installs). Anything else is rejected at boot.
 
+- **The backend exits at startup with "refusing to start: the Postgres version check did not pass"**
+
+  The database server is older than PostgreSQL 15. Upgrade the server: nothing was changed in the database.
+
 - **PostgreSQL refuses to start: "directory not empty" or an initdb error**
 
   The `postgres:18` image refuses a volume mounted at `/var/lib/postgresql/data`. Mount one level

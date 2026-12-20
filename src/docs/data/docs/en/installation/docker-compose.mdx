@@ -199,6 +199,8 @@ cp /path/to/your/privkey.pem .docker/traefik/certs/plumber_privkey.pem
 
 **External PostgreSQL**
 
+Your database must be PostgreSQL 15 or later: the Platform stops at startup on an older server, before changing anything.
+
 Remove `,internal-db` from `COMPOSE_PROFILES` and configure the connection in `.env`:
 
 ```bash title=".env"
