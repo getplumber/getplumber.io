@@ -39,14 +39,14 @@ The attack needed no stolen maintainer account and no poisoned package. The pipe
 
 - Seven projects build a preview of each pull request on Vercel or Netlify: Supabase, Excalidraw, tRPC, Chakra UI, the Node.js website, the Strapi documentation and MUI. The attacker changed the build command.
 - On the six Vercel projects, Vercel reported a deployment in progress 4 to 7 seconds after each pull request opened, going by the commit statuses on GitHub ([Excalidraw example](https://api.github.com/repos/excalidraw/excalidraw/commits/2c0441bd3fbc199e4ff90df6cd18fabca31ff031/statuses)).
-- Per SafeDep, the scripts read the build environment and sent it, encrypted, to the public service `ntfy.sh`. What each upload held is not public. For MUI, the [issue opened by a SafeDep engineer](https://github.com/mui/material-ui/issues/50172) says the log showed no site environment variables exposed.
-- **Node.js disagrees with "leaked".** SafeDep's table lists nodejs.org as leaked. The [Node.js incident report](https://github.com/nodejs/web-team/blob/main/incidents/2026-12-19.md) confirms that the preview build ran the script and uploaded a file, and says no secrets were stolen, because that environment holds "only public-by-design environment variables". The team bases this on its Vercel configuration: the uploaded file is encrypted and nobody but the attacker can open it.
+- Per SafeDep, the scripts read the build environment and sent it, encrypted, to the public service `ntfy.sh`. SafeDep now lists six of the seven projects as "Data sent (secrets unconfirmed)". For MUI, one of those six, the [issue opened by a SafeDep engineer](https://github.com/mui/material-ui/issues/50172) says the log showed no site environment variables exposed.
+- **Node.js is the seventh: no secrets.** SafeDep first listed nodejs.org as leaked, and now lists it as "No secrets (confirmed by nodejs.org)". The [Node.js incident report](https://github.com/nodejs/web-team/blob/main/incidents/2026-12-19.md) confirms that the preview build ran the script and uploaded a file, and says no secrets were stolen, because that environment holds "only public-by-design environment variables". The team bases this on its Vercel configuration: the uploaded file is encrypted and nobody but the attacker can open it.
 
 **What did not work, and what is not known**
 
 - Two attempts failed: on `njayp/ophis` and `imjasonh/gcp-metrics-action`, per SafeDep, the workflow never started. Both relied on `pull_request_target`, which GitHub [blocks by default in public repositories](https://blog.github.com/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2/) since December 2, 2026. [OX Security](https://www.ox.security/blog/fork-pull-requests-build-secrets-aws-credentials/) notes that both attempts failed at startup.
 - SafeDep could not confirm whether a separate attempt to write to Gemini CLI's shared Actions cache succeeded.
-- When we checked, at about 01:00 UTC on December 20, neither workflow file had changed since the attack. The only project statement we found was the one from Node.js.
+- When we checked, at about 03:15 UTC on December 20, neither workflow file had changed since the attack. The only project statement we found was the one from Node.js.
 
 ## The Plumber take
 
