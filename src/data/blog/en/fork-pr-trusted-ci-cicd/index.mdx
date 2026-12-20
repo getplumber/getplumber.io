@@ -30,7 +30,7 @@ The attack needed no stolen maintainer account and no poisoned package. The pipe
 - The first opened on December 18 at 17:52 UTC, the last on December 19 at 17:50 UTC. All 20 came from `massimotest2028`, an account created on October 4, and all were closed the last time we could read them.
 - Many used dull titles such as "draft build verification" and were closed within a minute or two.
 - **The evidence is going away.** By about 20:45 UTC on December 19, the account's page returned a 404. So did the nine pull requests we re-checked, and the privileged runs on Gemini CLI and Genesis described below. The times in this article are the ones GitHub showed before that. The Node.js team's report says GitHub "appears to have banned" the account. The commits are still there: OX Security found them under `refs/pull/<N>/head` in the targeted repositories, and we confirmed it for Gemini CLI #30935 and nodejs.org #9413.
-- **The artifacts outlived the runs.** [StepSecurity](https://www.stepsecurity.io/blog/massimotest2028-pull-request-ci-attack) found the attacker's two artifacts still listed. At about 07:15 UTC on December 20, GitHub's API still showed both, while their runs returned a 404. They expire on December 25 (Gemini CLI) and December 26 (Genesis).
+- **The artifacts outlived the runs.** [StepSecurity](https://www.stepsecurity.io/blog/massimotest2028-pull-request-ci-attack) found the attacker's two artifacts still listed. At about 07:15 UTC on December 20, GitHub's API still showed both, while their runs returned a 404. The Gemini CLI one, due to expire on December 25, was gone by about 21:45 UTC on December 20. The Genesis one, and the two Genesis artifacts of the second wave, were still listed then.
 
 **Door one: `workflow_run`**
 
@@ -124,7 +124,7 @@ gh api 'repos/OWNER/REPO/actions/runs?event=workflow_run&created=%3E%3D2026-12-1
 
 Repeat with `event=pull_request_target`. For each account you do not know, open the run and look at what it checked out and which artifacts it uploaded. The job may look like an ordinary failure.
 
-An empty list is not proof. The two privileged runs from the first wave, on Gemini CLI and Genesis, no longer open on GitHub. Their artifacts are still listed, so check those too:
+An empty list is not proof. The two privileged runs from the first wave, on Gemini CLI and Genesis, no longer open on GitHub, yet their artifacts stayed listed for at least a day. So check the artifacts too:
 
 ~~~bash
 gh api --paginate 'repos/OWNER/REPO/actions/artifacts?per_page=100' \
