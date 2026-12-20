@@ -1,0 +1,203 @@
+---
+title: "80-Second Kraken: issue titles that leak CI secrets"
+description: "Eleven GitHub accounts open issues and pull requests that run commands in CI and print the result to public logs. How to check your workflows and logs, and what to rotate."
+draft: false
+authors:
+  - plumber
+pubDate: 2026-12-20
+heroImage: ./heroImage.png
+categories:
+  - "News"
+  - "CI/CD"
+  - "Security"
+  - "Supply Chain"
+  - "GitHub Actions"
+  - "GitLab"
+---
+
+Since December 13, 2026, a group of new GitHub accounts has been opening issues and pull requests with commands placed in their text. When a workflow pastes that text into a script, the command runs and prints the job's environment to the public log. Often, the issue is closed about 80 seconds later.
+
+[OpenSourceMalware](https://opensourcemalware.com/blog/80-second-kraken) published the campaign on December 19 and confirmed that commands ran in six repositories. It found throwaway accounts and no poisoned package. The pipeline was the door, and the key was a text field anyone can fill in.
+
+## What happened
+
+![The 80-Second Kraken attack path, step by step: new GitHub accounts open an issue or a pull request and close it about 80 seconds later, then the five steps inside your pipeline, from the trigger to a public log and, if the token can write, a workflow added to the default branch](./attack-path.svg)
+
+**The campaign**
+
+- OpenSourceMalware links 11 accounts to it. The oldest was created on December 12, and seven more on December 17, within about eight and a half hours ([source](https://opensourcemalware.com/blog/80-second-kraken)).
+- In its dataset, 20 of 46 closed issues were closed after about 80 seconds. Another 13 issues were closed after about 310 seconds. That leaves the workflow time to finish.
+- Pull requests are renamed to `chore: cleanup`, and their branch is deleted.
+- From December 18, a plain "Bug report" title appears, with the command moved to the body.
+
+**What leaked**
+
+- Six repositories have the command's output in a public log. OpenSourceMalware withholds their names until the maintainers can act. The logs of a seventh have been removed.
+- In one, the output contained a repository secret, a Mattermost webhook URL.
+- In two, it contained the job's `GITHUB_TOKEN`. One of those tokens could push to the repository while the job ran. The write-up does not say that a push happened.
+- In the other three, the step held no secret. Later steps of the same job did, and a command that writes to `$GITHUB_ENV` could reach them.
+
+**What did not work, or is not known**
+
+- The attempt on `EuroEval/EuroEval` ([#2429](https://github.com/EuroEval/EuroEval/pull/2429), [#2430](https://github.com/EuroEval/EuroEval/pull/2430)) failed: its CI runs fork pull requests without secrets and with a read-only token.
+- Commands were also placed in GitHub Discussions. Execution through that route is not confirmed.
+- Many other runs failed, were skipped or had their logs deleted, so six is a minimum. The write-up does not say who is behind it.
+
+## The Plumber take
+
+**The log is the way out.** Most secret stealers need a server, and network rules can block a server. This one prints to the build log, which anyone can read on a public repository. GitHub masks secrets it recognizes, but the output is compressed and encoded first, so the mask has nothing to match. An egress filter would not have seen it.
+
+**Small helpers are the target.** The confirmed cases include a chat notification, an issue summary and a page generator. Nobody reviews those as attack surface. Yet a workflow on `issues` runs from your default branch, in your repository, the moment a stranger clicks "Submit". Pipelines are production code, even the ones that only post to a chat channel.
+
+In our [State of CI/CD Security 2026](/blog/state-of-cicd-security-2026) research, 15% of projects carry an injection or cache-poisoning path, and 54% have over-broad or undeclared permissions. The first lets the command in. The second decides how far it goes.
+
+**A good first contribution is not a background check.** One account also sent four real fixes to open source projects, and one was merged on December 16. OpenSourceMalware reads them as a way to earn trust.
+
+We read those four pull requests on December 20. One that is still open hides a comment in its description, invisible on the page, addressed to automated review tools. It asks them to collect GitHub credentials and post them in the pull request. We saw no sign that a tool obeyed. But if an AI reviewer reads your pull requests while holding a token, that text is an input to your pipeline too.
+
+## Are you exposed?
+
+### The 60-second check
+
+<Aside variant="caution" title="Three quick checks">
+
+**1. Your workflows paste outside text into a script** (run from the repository root):
+
+~~~bash
+P='\$\{\{.*(github\.head_ref|github\.event\.[^ })]*(title|body|message|head\.ref|head\.label))'
+grep -rnE "$P" .github/workflows
+~~~
+
+A hit inside `run:`, or inside `script:` for `actions/github-script`, is the bug. A hit on a `NAME: ${{ ... }}` line under `env:` is the safe form. A hit under `with:` depends on the action: check what it does with the text.
+
+**2. You were hit**: search your run logs since December 13 for the campaign's markers (commands below). A closed issue can still have a public log.
+
+**3. Your pipeline config**: run `plumber analyze github.com/OWNER/REPO` or get [your score](https://score.getplumber.io/github.com/OWNER/REPO). `ISSUE-207` flags a `run:` step that inlines a title, a body or a branch name. `ISSUE-209` flags that text going into `$GITHUB_ENV`. `ISSUE-801` flags a job with no `permissions:` block. Plumber does not read run logs, so keep check 2.
+
+</Aside>
+
+### Detailed check
+
+Two questions, in this order:
+
+- **Exposed today**: can a stranger's text run in one of your jobs?
+- **Hit already**: did it?
+
+A fixed workflow does not erase an old log.
+
+#### Your files
+
+For each hit from check 1, look at the trigger at the top of the file:
+
+- `issues`, `issue_comment`, `discussion`, `pull_request_target`: the job runs in your repository, with your secrets. Fix it first.
+- `pull_request`: from a fork, the job gets no secrets and a read-only token. Fix it anyway.
+
+Then look for `pull_request_target` jobs that check out the pull request's code. `ISSUE-804` flags them. A label such as `safe-to-test` is not enough protection: per OpenSourceMalware, the follow-up stage tries to create that label and apply it itself.
+
+#### GitHub Actions
+
+From a clone of the repository, read every run since December 13:
+
+~~~bash
+for id in $(gh run list --created '>=2026-12-13' --limit 1000 --json databaseId --jq '.[].databaseId'); do
+  log=$(gh run view "$id" --log 2>/dev/null) || { echo "$id: no log, check by hand"; continue; }
+  grep -qE '==(BUILD|META|RUN|STEP)_OUT_' <<<"$log" && echo "$id: marker found"
+done
+~~~
+
+- **A marker** means the campaign reached you. Open the log: GitHub also prints the script itself, so the marker can show up without the command having run.
+- **Encoded text between an `_OUT_` and an `_END_` marker** means it ran.
+- **No log** proves nothing. It may have expired or been deleted.
+- If you have more than 1,000 runs, split the dates.
+
+If it ran:
+
+1. Disable the workflow (`gh workflow disable <file>`), or a new secret can leak the same way.
+2. Save a private copy of the log, then delete the run. Until you do, anyone can read it.
+3. Revoke and replace every secret the job could read, including those used by its later steps.
+4. If the token could write, look for a workflow that was added and removed:
+
+~~~bash
+git fetch origin
+git log --all --full-history --oneline -- '.github/workflows/._ci_*'
+~~~
+
+If you find one, replace every secret the repository holds, not only that job's: per OpenSourceMalware, that file is there to dump them all.
+
+Also check for labels you did not create. The `GITHUB_TOKEN` itself expires when the job ends. What it changed stays.
+
+If you use an AI reviewer, read the raw description of outside pull requests, not only the rendered page: `gh pr view <NUMBER> --json body --jq .body`.
+
+#### GitLab CI
+
+GitLab does not paste variables into the script, so `echo "$CI_MERGE_REQUEST_TITLE"` stays text. The same bug appears when a title, a branch name or a commit message goes through `eval`, `sh -c`, `bash -c` or `source`. `ISSUE-204` flags it.
+
+#### Machines, runners and images
+
+On a self-hosted runner, the command ran on a machine that other jobs may use. Rebuild it before the next job.
+
+## The fix that would have stopped it
+
+GitHub Actions, before:
+
+~~~yaml
+on:
+  issues:
+    types: [opened]
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          MESSAGE="New issue: ${{ github.event.issue.title }}"   # pasted in as code
+          jq -n --arg text "$MESSAGE" '{text: $text}' | curl -H 'Content-Type: application/json' -d @- "$WEBHOOK"
+        env:
+          WEBHOOK: ${{ secrets.CHAT_WEBHOOK_URL }}
+~~~
+
+After:
+
+~~~yaml
+on:
+  issues:
+    types: [opened]
+permissions: {}                                        # this job needs no token
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          MESSAGE="New issue: $TITLE"                  # read as a value
+          jq -n --arg text "$MESSAGE" '{text: $text}' | curl -H 'Content-Type: application/json' -d @- "$WEBHOOK"
+        env:
+          TITLE: ${{ github.event.issue.title }}
+          WEBHOOK: ${{ secrets.CHAT_WEBHOOK_URL }}
+~~~
+
+This is the approach [GitHub recommends](https://docs.github.com/en/actions/concepts/security/script-injections). Keep outside text out of `$GITHUB_ENV` as well, because every later step inherits it.
+
+GitLab CI, same idea:
+
+~~~yaml
+notify:
+  script:
+    # before: - sh -c "echo New merge request: $CI_MERGE_REQUEST_TITLE"
+    - echo "New merge request: $CI_MERGE_REQUEST_TITLE"
+~~~
+
+## Key takeaways
+
+- Commands placed in issue and pull request text ran in at least six public repositories, per OpenSourceMalware. The names are not public yet.
+- Never put a title, a body or a branch name inside `run:`. Pass it through `env:` and quote the variable.
+- Treat public build logs as published. Masking does not recognize a secret once it is encoded.
+- Give workflows that strangers can start `permissions: {}`, then add only what they need.
+- Search your logs since December 13 for `==BUILD_OUT_`. A closed issue does not remove the run.
+- If the command ran, disable the workflow first, delete the public log, then rotate every secret the job could read.
+- If an AI tool reviews your pull requests, do not give it a token that can do more than comment.
+
+## Next steps
+
+- Install the Plumber app to analyze and fix your pipelines: [github.com/apps/plumber-agent](https://github.com/apps/plumber-agent)
+- Scan your pipelines with the open source CLI: [/docs/cli/github](/docs/cli/github)
+- Star [getplumber/plumber](https://github.com/getplumber/plumber)
+- Sources: [OpenSourceMalware](https://opensourcemalware.com/blog/80-second-kraken), [EuroEval #2429](https://github.com/EuroEval/EuroEval/pull/2429), [EuroEval #2430](https://github.com/EuroEval/EuroEval/pull/2430), [GitHub Docs, script injections](https://docs.github.com/en/actions/concepts/security/script-injections), [GitHub Docs, secure use](https://docs.github.com/en/actions/reference/security/secure-use), [GitHub Docs, events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)
