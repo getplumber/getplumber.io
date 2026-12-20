@@ -51,7 +51,7 @@ The attack needed no stolen maintainer account and no poisoned package. The pipe
 - **Genesis ran the code again, twice**, through the same `nyx_plugin.yml`, per SafeDep. It says the job's environment held no repository secret, but the private plugin repository was checked out next to the fork's code. Each run left a [public artifact](https://api.github.com/repos/Genesis-Embodied-AI/genesis-world/actions/artifacts/17370496891) that expires on December 27.
 - **Five projects built the fork's code in a preview**, per SafeDep: tRPC, Chakra UI and next-ai-draw-io on Vercel, Mermaid and the StackBlitz docs on Netlify. On Mermaid, Netlify's comment says the preview was "Built without sensitive environment variables".
 - **`cybersemics/em` had a close call.** Its [preview workflow](https://github.com/cybersemics/em/blob/main/.github/workflows/vercel-preview.yml) runs on `pull_request_target`, checks out the pull request and sets a Vercel token for the whole workflow. The attacker's pull request started it. Per SafeDep, only a quoting mistake in the attacker's script stopped it.
-- **Two approval steps held.** On svelte.dev, Vercel asked for a team member's authorization and the build never started. On faustjs.org, the host does not build previews from forks.
+- **Two preview hosts said no.** On svelte.dev, Vercel asked for a team member's authorization and the build never started. On faustjs.org, the host does not build previews from forks.
 - **Two details changed.** The data now goes to `webhook.site` instead of `ntfy.sh`. In the tRPC pull request that SafeDep shows, the script starts from an install hook, so it runs as soon as dependencies install, before any build command.
 
 **What did not work, and what is not known**
