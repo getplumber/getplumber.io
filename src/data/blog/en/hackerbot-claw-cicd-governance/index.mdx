@@ -131,14 +131,9 @@ Every incident below required emergency response, credential rotation, security 
   </div>
 </div>
 
-<blockquote className="not-content bg-primary-400/10 rounded-r border-primary-600 dark:border-primary-400 my-8 border-l-4 pl-6 py-4">
-  <p className="italic text-foreground text-lg">
-    Contrast this with the cost of prevention: defining a set of CI/CD security policies and enforcing them continuously. That is an investment you make once and maintain incrementally.
-  </p>
-  <p className="mt-3 text-sm text-foreground/80">
-    The ROI is not theoretical. It's the difference between a normal Tuesday and a full-blown supply chain incident.
-  </p>
-</blockquote>
+> Contrast this with the cost of prevention: defining a set of CI/CD security policies and enforcing them continuously. That is an investment you make once and maintain incrementally.
+>
+> The ROI is not theoretical. It's the difference between a normal Tuesday and a full-blown supply chain incident.
 
 ---
 
@@ -173,14 +168,9 @@ We wouldn't deploy a production server without firewall rules, access controls, 
   </div>
 </div>
 
-<blockquote className="not-content bg-base-200/50 dark:bg-base-800/50 rounded-r border-base-400 dark:border-base-500 my-8 border-l-4 pl-6 py-4">
-  <p className="italic text-foreground">
-    "You can't defend against automation with manual controls, you need automated guardrails."
-  </p>
-  <footer className="mt-3 not-italic text-sm font-medium text-foreground/70">
-    StepSecurity, hackerbot-claw analysis
-  </footer>
-</blockquote>
+<Quote name="StepSecurity" role="hackerbot-claw analysis">
+You can't defend against automation with manual controls, you need automated guardrails.
+</Quote>
 
 ---
 
@@ -341,14 +331,9 @@ Use zizmor for fast local scans with auto-fix during development, and poutine fo
 
 </Aside>
 
-<blockquote className="not-content bg-error/5 dark:bg-error/5 rounded-r border-error/50 dark:border-error/30 my-8 border-l-4 pl-6 py-4">
-  <p className="italic text-foreground">
-    Trivy, a security scanner used by millions, was taken down because a single GitHub Actions workflow had excessive permissions and checked out untrusted code.
-  </p>
-  <p className="mt-2 text-foreground/80 text-sm">
-    The irony: a security tool compromised by the very class of vulnerability it was designed to detect.
-  </p>
-</blockquote>
+> Trivy, a security scanner used by millions, was taken down because a single GitHub Actions workflow had excessive permissions and checked out untrusted code.
+>
+> The irony: a security tool compromised by the very class of vulnerability it was designed to detect.
 
 Don't wait for your own incident. The tools exist today. The question is whether you'll adopt them before or after the next hackerbot finds your workflows.
 

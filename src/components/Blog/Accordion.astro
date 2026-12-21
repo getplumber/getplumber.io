@@ -1,0 +1,34 @@
+---
+/**
+ * Collapsible section, e.g. one FAQ entry: the title is always visible, a click reveals the
+ * content. Renders a <details>, styled in markdown-content.css. Put several in a row for a list.
+ * `**bold**` works in the title.
+ * Use in MDX:
+ * <Accordion title="Is Plumber Score free?">
+ *   Yes. The Plumber CLI is open source...
+ * </Accordion>
+ */
+interface Props {
+  title: string;
+  /** shown expanded on load */
+  open?: boolean;
+}
+
+const { title, open = false } = Astro.props;
+
+const escapeHtml = (text: string) =>
+  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const titleHtml = escapeHtml(title).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+---
+
+<details class="article-accordion" open={open}>
+  <summary set:html={titleHtml} />
+  <slot />
+</details>
+
+<style is:global>
+  /* a list of accordions reads as one group: 8px apart instead of the 16px between blocks */
+  .markdown-content .article-accordion + .article-accordion {
+    margin-top: 0.5rem;
+  }
+</style>

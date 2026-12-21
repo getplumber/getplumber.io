@@ -84,6 +84,7 @@ export default defineConfig({
         "@components/Blog/Checklist.astro",
         "@components/Blog/Sources.astro",
         "@components/Blog/Quote.astro",
+        "@components/Blog/Accordion.astro",
         "@/docs/components/mdx-components/Aside.astro",
         "@/docs/components/mdx-components/Badge.astro",
         "@/docs/components/mdx-components/Button.astro",

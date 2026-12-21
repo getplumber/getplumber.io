@@ -2,8 +2,8 @@
  * * Components available in the Keystatic editor
  *
  * Each key must match the name of an MDX component auto-imported in astro.config.mjs, and each
- * schema must cover every prop the posts use: Keystatic refuses to open an entry holding a
- * component or a prop it does not know.
+ * schema must cover every prop the posts use: a component or a prop Keystatic does not know is
+ * shown as a "Raw MDX" code block instead of a visual block (see rawMdx.ts).
  */
 import { fields } from "@keystatic/core";
 import { block, inline, wrapper } from "@keystatic/core/content-components";
@@ -220,9 +220,13 @@ const ScoreReport = block({
 
 const Figure = wrapper({
   label: "Image with caption",
-  description: "Put one image inside; the caption shows under it",
+  description: "Put one image inside; the optional caption shows under it",
   schema: {
     caption: fields.text({ label: "Caption" }),
+    width: fields.integer({
+      label: "Maximum width in px",
+      description: "Optional, for a logo or a small screenshot. Full width without it.",
+    }),
   },
 });
 
@@ -352,6 +356,20 @@ const Quote = wrapper({
   },
 });
 
+const Accordion = wrapper({
+  label: "Accordion",
+  description:
+    "Collapsible section, e.g. one FAQ entry: the title stays visible, a click reveals the content",
+  schema: {
+    title: fields.text({
+      label: "Title",
+      description: "**bold** works.",
+      validation: { isRequired: true },
+    }),
+    open: fields.checkbox({ label: "Open on load", defaultValue: false }),
+  },
+});
+
 export default {
   Admonition,
   Aside,
@@ -366,6 +384,7 @@ export default {
   YouTube,
   LinkedInPost,
   Quote,
+  Accordion,
   Grade,
   ScoreChange,
   Stats,
