@@ -1,17 +1,19 @@
 ---
 /**
- * Home hero (Figma HOME_Last, node 2513:1347, 1440 x 700).
+ * Home hero (Figma HOME-White_02, node 2969:16949, 1440 x 657 plus a 183px fade).
  * Letter-spaced "PLUMBER" wordmark, pixel rain columns under it, eyebrow and lead copy,
- * a straight bar (4px, 6px on desktop) with a static 12px marker at its start, and the two
+ * a straight bar (4px, 6px on desktop) with a 12px teal marker at its start, and the two
  * calls to action.
  *
- * Review of 2026-10-27, updated 2026-11-25: the copy block is always lit (it was dim at rest
- * and lit on hover); the grey columns always drift and each column runs its lit pixel (at
- * half speed, starting at once) only while that column is hovered; on tablets and phones the
- * pixels run while the hero is in view (data-hover-reveal). Phones follow the Figma 360
- * frame: three columns, the copy 228px under the wordmark and 22px past the first column
- * (Figma puts every stroke 22px from its text on phones), a teal marker at the start of the
- * bar, full-width buttons with the marker after the label.
+ * Designer review of 2026-12-16: the section follows the theme instead of staying dark. In
+ * light it sits on the #F8F8F8 surface and fades to the white page over its last 183px; the
+ * lead reads grey then foreground ("Plumber prevents it."). Hovering a letter of the
+ * wordmark swaps it, at once, for its teal pixel glyph (Figma components 159 to 165). The
+ * lit pixel of every rain column now runs all the time, in step, on every screen (it ran on
+ * hover on desktop), so the bar marker is always teal.
+ *
+ * Phones follow the Figma 360 frame: three columns, the copy 228px under the wordmark and
+ * 22px past the first column, full-width buttons with the marker after the label.
  *
  * The rain columns are placed by a small script on the ink edges of the letters:
  * first column on the left edge of the P, last column on the right edge of the R,
@@ -19,19 +21,65 @@
  * inset to the same edges, as in Figma. The edges come from Inter's side bearings (canvas
  * text metrics give the advance box in Safari, which shifted the columns there).
  */
+import pixelB from "@assets/brand/hero-letters/b.svg";
+import pixelE from "@assets/brand/hero-letters/e.svg";
+import pixelL from "@assets/brand/hero-letters/l.svg";
+import pixelM from "@assets/brand/hero-letters/m.svg";
+import pixelP from "@assets/brand/hero-letters/p.svg";
+import pixelR from "@assets/brand/hero-letters/r.svg";
+import pixelU from "@assets/brand/hero-letters/u.svg";
 import Button from "@components/Button/Button.astro";
 import { hero } from "@config/en/homeData.json";
 
 import PixelAnimation from "./PixelAnimation.astro";
 
-const letters = "PLUMBER".split("");
+/**
+ * Pixel glyphs are 136px tall next to the 190px wordmark, on a 17px grid. `width` is the
+ * glyph's Figma width (px at 190px). Each glyph sits where a rain column meets its letter,
+ * so the column stays on the same part of the letter in both versions:
+ * - "stem": left edge on the left edge of the Inter stem (P, L, B, E);
+ * - "right": right edge on the right edge of the Inter ink (R, last column);
+ * - "centre": centred on the letter's advance (U, M). The span is 0.04em narrower than the
+ *   advance (negative tracking), hence the 0.02em. `nudge` moves the M half a pixel so its
+ *   middle stem (59 to 76 of 136) is centred on the middle column.
+ */
+type Anchor = "stem" | "right" | "centre";
+const letters: {
+  char: string;
+  pixel: ImageMetadata;
+  width: number;
+  anchor: Anchor;
+  nudge?: number;
+}[] = [
+  { char: "P", pixel: pixelP, width: 102, anchor: "stem" },
+  { char: "L", pixel: pixelL, width: 85, anchor: "stem" },
+  { char: "U", pixel: pixelU, width: 102, anchor: "centre" },
+  { char: "M", pixel: pixelM, width: 136, anchor: "centre", nudge: 0.5 },
+  { char: "B", pixel: pixelB, width: 85, anchor: "stem" },
+  { char: "E", pixel: pixelE, width: 85, anchor: "stem" },
+  { char: "R", pixel: pixelR, width: 102, anchor: "right" },
+];
+const WORDMARK_PX = 190;
+const TRACKING = 0.04; // em, the wordmark's negative letter-spacing
+const INTER_LEFT_BEARING = 0.0879; // em, shared by the stems of P, L, B, E and R
+const INTER_R_INK_RIGHT = 0.6133; // em, R ink right edge from the start of its advance
+const pixelLeft = ({
+  width,
+  anchor,
+  nudge = 0,
+}: {
+  width: number;
+  anchor: Anchor;
+  nudge?: number;
+}) => {
+  const w = width / WORDMARK_PX;
+  if (anchor === "stem") return `${INTER_LEFT_BEARING}em`;
+  if (anchor === "right") return `${(INTER_R_INK_RIGHT - w).toFixed(4)}em`;
+  return `calc(50% + ${(TRACKING / 2 - w / 2 + nudge / WORDMARK_PX).toFixed(4)}em)`;
+};
 ---
 
-<section
-  id="hero"
-  class="hero dark bg-background relative overflow-hidden pt-[78px]"
-  data-hover-reveal="0.2"
->
+<section id="hero" class="hero relative overflow-hidden pt-[78px]">
   <div class="home-container">
     <div class="hero-inner relative">
       <!-- wordmark: live text so it scales and stays selectable for search engines -->
@@ -40,7 +88,19 @@ const letters = "PLUMBER".split("");
         aria-hidden="true"
       >
         {letters.map((letter) => (
-          <span>{letter}</span>
+          <span class="hero-letter">
+            <span class="hero-letter__text">{letter.char}</span>
+            <img
+              class="hero-letter__pixel"
+              src={letter.pixel.src}
+              alt=""
+              width={letter.width}
+              height={136}
+              loading="lazy"
+              decoding="async"
+              style={`left: ${pixelLeft(letter)};`}
+            />
+          </span>
         ))}
       </p>
       <h1 class="sr-only">
@@ -55,7 +115,7 @@ const letters = "PLUMBER".split("");
           <p class="eyebrow hero-copy__eyebrow">{hero.eyebrow}</p>
           <p class="body-xl max-w-[485px]">
             <span class="hero-copy__lead">{hero.headline}</span>{" "}
-            <span class="hero-copy__muted">{hero.headlineMuted}</span>
+            <span class="hero-copy__strong">{hero.headlineMuted}</span>
           </p>
         </div>
 
@@ -63,7 +123,7 @@ const letters = "PLUMBER".split("");
           <span class="hero-bar__marker"></span>
         </div>
 
-        <div class="mt-10 flex flex-col gap-4 pb-12 sm:flex-row sm:justify-between lg:pb-[140px]">
+        <div class="mt-10 flex flex-col gap-4 sm:flex-row sm:justify-between">
           <Button
             variant="secondary"
             href={hero.ctas[0].link}
@@ -91,6 +151,23 @@ const letters = "PLUMBER".split("");
 </section>
 
 <style>
+  /* light: the #F8F8F8 surface down to the buttons, then a 183px fade into the white page
+     (Figma rectangle 31067); in dark both colours are the page black, so nothing shows */
+  .hero {
+    --hero-fade: 96px;
+    padding-bottom: var(--hero-fade);
+    background-image: linear-gradient(
+      to bottom,
+      var(--surface-alt) calc(100% - var(--hero-fade)),
+      var(--background)
+    );
+  }
+  @media (min-width: 1024px) {
+    .hero {
+      --hero-fade: 183px;
+    }
+  }
+
   /* the wordmark scales with the container width: 190px for the 1320px Figma frame */
   .hero-inner {
     container-type: inline-size;
@@ -106,57 +183,67 @@ const letters = "PLUMBER".split("");
     margin-left: -0.088em;
   }
 
-  /* rain columns start at the baseline of the letters (Inter ascender 0.969em, leading 1.04);
-     the grey dots always drift, and a column drops its lit pixel (at half the component's
-     default speed, with no start delay) only while the pointer is over it: the column
-     widens its hit area to 85px, 40px each side of the line */
+  /* pixel glyph of each letter: 136px for the 190px wordmark, standing on the baseline
+     (0.156em above the bottom of the 1.04 line box). Hover swaps the two at once, as in the
+     Figma prototype (instant change). */
+  .hero-letter {
+    position: relative;
+  }
+  .hero-letter__pixel {
+    position: absolute;
+    bottom: 0.156em;
+    width: auto;
+    max-width: none;
+    height: 0.7158em;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  @media (hover: hover) {
+    .hero-letter:hover .hero-letter__text {
+      visibility: hidden;
+    }
+    .hero-letter:hover .hero-letter__pixel {
+      visibility: visible;
+    }
+  }
+
+  /* rain columns start at the baseline of the letters (Inter ascender 0.969em, leading 1.04).
+     The grey dots drift and every column drops its lit pixel at the same time (no start
+     delay), at half the component's default speed. */
   :global(.hero-rain) {
     top: calc(75px + clamp(2.5rem, 14.4cqw, 11.875rem) * 0.884);
     left: 0;
     right: 0;
     --drop-duration: 9s;
   }
-  .hero :global(.pixel-rain) {
-    pointer-events: auto;
-  }
-  .hero :global(.pixel-rain::before) {
-    content: "";
-    position: absolute;
-    inset: 0 -40px;
-  }
   .hero :global(.pixel-rain__drop) {
-    opacity: 0;
     animation-delay: 0s;
-    animation-play-state: paused;
-    transition: opacity 200ms ease;
-  }
-  .hero :global(.pixel-rain:hover .pixel-rain__drop),
-  .hero-inner:has(.hero-copy:hover) :global(.pixel-rain[data-col="0"] .pixel-rain__drop) {
-    opacity: 1;
-    animation-play-state: running;
   }
 
-  /* the content block paints above the rain: only the copy and the buttons take the
-     pointer, so the columns stay hoverable beside and between them */
+  /* the content block paints above the rain */
   .hero-content {
     margin-left: var(--hero-left);
     margin-right: var(--hero-right);
-    pointer-events: none;
-  }
-  .hero-copy,
-  .hero-content :global(a),
-  .hero-content :global(button) {
-    pointer-events: auto;
   }
 
-  /* eyebrow and lead copy: always lit (review of 2026-11-25) */
+  /* eyebrow and lead copy: light reads grey then foreground (HOME-White_02), dark keeps
+     the review of 2026-11-25 (bright then grey) */
   .hero-copy__eyebrow {
-    color: var(--color-primary-300);
+    color: var(--color-primary-500);
   }
   .hero-copy__lead {
+    color: var(--muted-foreground);
+  }
+  .hero-copy__strong {
+    color: var(--foreground);
+  }
+  :global(.dark) .hero-copy__eyebrow {
+    color: var(--color-primary-300);
+  }
+  :global(.dark) .hero-copy__lead {
     color: var(--color-base-50);
   }
-  .hero-copy__muted {
+  :global(.dark) .hero-copy__strong {
     color: var(--color-base-400);
   }
 
@@ -165,30 +252,23 @@ const letters = "PLUMBER".split("");
     background-image: linear-gradient(to right, var(--color-tint-25) 60%, transparent);
   }
 
-  /* the 12px marker is centred on the first rain column, a 5px line starting where the
-     bar starts (review of 2026-11-25) */
+  /* the 12px teal marker is centred on the first rain column, a 5px line starting where the
+     bar starts */
   .hero-bar__marker {
     position: absolute;
     top: -4px;
     left: -3.5px;
     width: 12px;
     height: 12px;
-    background-color: var(--color-base-600);
-    transition: background-color 650ms ease;
+    background-color: var(--color-primary-500);
   }
   @media (min-width: 1024px) {
     .hero-bar__marker {
       top: -3px;
     }
   }
-  /* the marker sits on the first rain column: it lights up with the copy block and with
-     that column */
-  .hero-copy:hover ~ .hero-bar .hero-bar__marker,
-  .hero-inner:has(:global(.pixel-rain[data-col="0"]):hover) .hero-bar__marker {
-    background-color: var(--color-primary-500);
-  }
-  /* Figma 360: teal marker flush with the bar's start (the button markers move after the
-     labels through buttons.css) */
+  /* Figma 360: marker flush with the bar's start (the button markers move after the labels
+     through buttons.css) */
   @media (max-width: 639px) {
     /* half the gap under the navbar on phones; the rain follows the wordmark */
     :global(.hero-rain) {
@@ -196,28 +276,14 @@ const letters = "PLUMBER".split("");
     }
     .hero-bar__marker {
       left: 0;
-      background-color: var(--color-primary-500);
     }
   }
 
-  /* tablets and phones: the hover states play while the hero is in view */
+  /* slower rain on tablets and phones: drift and lit pixel at two thirds of the speed */
   @media (hover: none), (max-width: 1023px) {
-    /* slower rain on tablets and phones: drift and lit pixel at two thirds of the speed */
     :global(.hero-rain) {
       --rain-duration: 3s;
       --drop-duration: 13.5s;
-    }
-    .hero.is-in-view :global(.pixel-rain__drop) {
-      opacity: 1;
-      animation-play-state: running;
-    }
-    .hero.is-in-view .hero-bar__marker {
-      background-color: var(--color-primary-500);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .hero-bar__marker {
-      transition: none;
     }
   }
 </style>
@@ -242,7 +308,7 @@ const letters = "PLUMBER".split("");
     const rain = inner?.querySelector<HTMLElement>(".hero-rain");
     if (!inner || !wordmark || !rain) return;
 
-    const letters = Array.from(wordmark.querySelectorAll<HTMLElement>("span"));
+    const letters = Array.from(wordmark.querySelectorAll<HTMLElement>(":scope > span"));
     if (letters.length < 7) return;
 
     const em = parseFloat(getComputedStyle(wordmark).fontSize);

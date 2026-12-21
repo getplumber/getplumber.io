@@ -15,8 +15,9 @@ const navData = getTranslatedData("navData", currLocale);
 // items flagged "hidden" stay in the data until their page exists
 const navItems = navData.filter((item) => !("hidden" in item && item.hidden));
 const isDocs = Astro.url.pathname.startsWith("/docs");
-// the home page opens on the dark hero: the navbar is transparent and dark over it, then the
-// same bar as the other pages (white in the light theme) once the hero has scrolled under it
+// the home page opens on the hero: the navbar is transparent over it (the hero follows the
+// theme since the review of 2026-12-16, so the bar no longer turns dark there), then the same
+// bar as the other pages once the hero has scrolled under it
 const isHome = Astro.url.pathname === "/";
 ---
 
@@ -28,7 +29,7 @@ const isHome = Astro.url.pathname === "/";
     isDocs
       ? "bg-background/80 border-foreground/10 backdrop-blur"
       : isHome
-        ? "navbar--over-hero dark"
+        ? "navbar--over-hero"
         : "navbar--initial",
   ]}
 >
@@ -97,7 +98,7 @@ const isHome = Astro.url.pathname === "/";
     border-color: var(--color-tint-25);
   }
 
-  /* home page, over the dark hero: no fill and no rule, but the same frosted blur as the
+  /* home page, over the hero: no fill and no rule, but the same frosted blur as the
      solid bar, so the hero copy scrolling under the links never reads through sharp */
   .navbar--over-hero {
     @apply backdrop-blur;
@@ -116,11 +117,10 @@ const isHome = Astro.url.pathname === "/";
     if (navbar) {
       const isDocsPage = window.location.pathname.startsWith("/docs");
 
-      // home page: transparent and dark while the hero is under the navbar
+      // home page: transparent while the hero is under the navbar
       if (hero) {
         const overHero = hero.getBoundingClientRect().bottom > navbar.offsetHeight;
         navbar.classList.toggle("navbar--over-hero", overHero);
-        navbar.classList.toggle("dark", overHero);
         navbar.classList.toggle("navbar--scrolled", !overHero);
         navbar.classList.remove("navbar--initial");
         return;
