@@ -4,17 +4,20 @@
  * 5px grey square and the 14px caption. Put one image inside.
  * Use in MDX:
  * <Figure caption="The run that leaked the token.">
- *   ![Workflow run](./run.png)
+ *   ![Workflow run](../my-post/run.png)
  * </Figure>
+ * `width={280}` caps the width, for a logo or a small screenshot.
  */
 interface Props {
   caption?: string;
+  /** maximum width in px, for a logo or a small screenshot; full width without it */
+  width?: number;
 }
 
-const { caption } = Astro.props;
+const { caption, width } = Astro.props;
 ---
 
-<figure class="article-block article-figure">
+<figure class="article-block article-figure" style={width ? `max-width: ${width}px` : undefined}>
   <slot />
   {caption && (
     <figcaption class="not-content article-figure__caption">

@@ -126,7 +126,6 @@ The website features:
 | `npm run lint`                 | Run ESLint (the **Lint** check in CI)                                            |
 | `npm run seo-audit`            | Run the SEO audit script against a site URL                                      |
 | `npm run config-i18n`          | Add a locale (interactive wizard)                                                |
-| `npm run remove-keystatic`     | Remove Keystatic CMS if not needed                                               |
 | `npm run generate-favicon-ico` | Generate `favicon.ico` from `favicon.svg`                                        |
 | `npx astro check`              | Type-check Astro components and TypeScript                                       |
 
@@ -185,7 +184,6 @@ The website features:
 │   ├── i18n/               # i18n management utilities
 │   ├── indexnow-submit.js  # Pings IndexNow after a production deploy
 │   ├── npm-audit.mjs       # npm audit with the allowlist (Security Scan workflow)
-│   ├── remove-keystatic.js
 │   └── seo-audit.js
 ├── src/
 │   ├── assets/             # Images, videos, customer logos (optimized by Astro)
@@ -344,6 +342,9 @@ Auto-imported components (no import needed, the list is in `astro.config.mjs`):
 - `<ReleaseVersions />` - version footer for CLI release notes (resolves the latest CLI release in the browser)
 - `<OriginalAuthor>` - credit for republished articles
 - The docs MDX components (`<Aside>`, `<Steps>`, `<Tabs>`, `<Card>`, ...)
+- The article blocks in `src/components/Blog/` (`<Figure>`, `<Quote>`, `<YouTube>`, `<Accordion>`, `<Columns>`, charts, ...), each with a usage example at the top of its file
+
+Prefer these blocks to hand-written HTML: Keystatic edits them visually. HTML, `import` lines and components Keystatic does not know still work, but show up in the editor as a **Raw MDX** code block (`src/components/KeystaticComponents/rawMdx.ts`).
 
 For other components, import them:
 
@@ -906,15 +907,6 @@ Keystatic and `content.config.ts` describe the same frontmatter: when you add a 
 2. Install the new GitHub App on `getplumber/getplumber.io` only.
 3. Keystatic writes four variables to the git-ignored `.env`: copy them to the Vercel **Production** environment. `PUBLIC_KEYSTATIC_GITHUB_APP_SLUG` is read at build time, the three others at request time.
 4. Redeploy production and sign in at `https://getplumber.io/keystatic`.
-
-
-### Removing Keystatic
-
-If you don't need a CMS:
-
-```bash
-npm run remove-keystatic
-```
 
 ---
 

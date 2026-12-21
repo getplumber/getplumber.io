@@ -19,6 +19,15 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # Parsers shared with @keystatic/core (see KeystaticComponents/rawMdx.ts): a major ahead of
+      # Keystatic's own would load two parser versions in the editor. Bump them with Keystatic.
+      - dependency-name: "mdast-util-from-markdown"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "mdast-util-mdx"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "micromark-extension-mdxjs"
+        update-types: ["version-update:semver-major"]
 
   # Isolated deploy tooling (hash-locked Vercel CLI used by the deploy jobs)
   - package-ecosystem: "npm"

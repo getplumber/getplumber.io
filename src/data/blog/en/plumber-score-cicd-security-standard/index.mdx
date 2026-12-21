@@ -15,12 +15,6 @@ categories:
   - "DevOps"
 ---
 
-import { Image } from "astro:assets";
-import scorePageExample from "./score-page-example.png";
-import cicdBlindSpot from "./cicd-blind-spot.png";
-import radarGradeDistribution from "./radar-grade-distribution.png";
-import gradeScale from "./grade-scale.png";
-
 > **Your code is scanned. Your runtime is monitored. The pipeline between them, the stage that holds your secrets, your registries, and your deploy keys, ships everything you build with no standard measure of trust. Plumber Score exists to change that.**
 
 ## TL;DR
@@ -39,7 +33,7 @@ Map how the industry watches the software path today, and the problem is visible
 - **Your runtime** is well covered. DAST, WAFs, logs, and observability watch every request in production.
 - **Your CI/CD pipeline**, the stage in between, has no equivalent. It is checked by hand, if at all.
 
-<Image src={cicdBlindSpot} alt="The software delivery path: code is covered by SAST, SCA and secret detection, runtime is covered by DAST, WAF and logs, but the CI/CD pipeline holding secrets, deploy keys and registries has no standard control" width={780} densities={[1, 2]} quality={92} class="mx-auto rounded-xl" />
+![The software delivery path: code is covered by SAST, SCA and secret detection, runtime is covered by DAST, WAF and logs, but the CI/CD pipeline holding secrets, deploy keys and registries has no standard control](../plumber-score-cicd-security-standard/cicd-blind-spot.png)
 
 That gap would be worrying even if the pipeline were a low-value target. It's the opposite: the pipeline is the **highest-privilege stage of the three**. It executes on every push, it holds the secrets, tokens, and deploy keys, it decides which container images and third-party actions run with them, and whatever it produces goes straight to production.
 
@@ -63,7 +57,7 @@ The last eighteen months read like a proof by repetition. Each incident abused t
 
 Those are the incidents that made the news. The quieter, bigger problem is how much of the same fuel is still lying around. **[Plumber Radar](/radar)** continuously scans public GitLab and GitHub projects and grades every pipeline it finds, and the picture is uncomfortable:
 
-<Image src={radarGradeDistribution} alt="Plumber Radar live grade distribution: of 8,729 public pipelines, 638 grade A, 851 B, 918 C, 790 D and 5,532 grade E, with 10,325 Critical findings across the cohort" width={780} densities={[1, 2]} quality={92} class="mx-auto rounded-xl" />
+![Plumber Radar live grade distribution: of 8,729 public pipelines, 638 grade A, 851 B, 918 C, 790 D and 5,532 grade E, with 10,325 Critical findings across the cohort](../plumber-score-cicd-security-standard/radar-grade-distribution.png)
 
 **63% of the 8,729 pipelines graded so far sit at E**, the band reserved for Critical findings. Across the cohort, Radar counts over **10,000 Critical** and **80,000 High** findings: unpinned third-party actions, workflows without permission scopes, unprotected default branches, weakened security jobs. The hidden bombs are everywhere; [Radar](/radar) just makes them visible. (These figures are a July 2026 snapshot; the live numbers on Radar keep moving.)
 
@@ -79,7 +73,7 @@ SAST answers "is the code safe." DAST answers "is the runtime safe." Until now, 
 
 Every scan starts at 100 points. Plumber assembles its findings into attack paths (who can get into one of your jobs, and what they reach there), charges each path for what it reaches, and the total maps to a letter anyone can read:
 
-<Image src={gradeScale} alt="The Plumber Score scale: A excellent with very low risk, B good with a few low issues, C moderate and worth fixing, D poor with high-severity issues, E critical" width={780} densities={[1, 2]} quality={92} class="mx-auto rounded-xl" />
+![The Plumber Score scale: A excellent with very low risk, B good with a few low issues, C moderate and worth fixing, D poor with high-severity issues, E critical](../plumber-score-cicd-security-standard/grade-scale.png)
 
 A standard has to be more than accurate. It has to be trustworthy at a glance, so Plumber Score is designed around three properties:
 
@@ -139,7 +133,11 @@ Your grade is one command away, and publishing it takes two lines of CI config:
 
 The score page is the source of truth the ecosystem can check: last analysis date, branch, grade, and whether the default or a project-customized policy produced it.
 
-<Image src={scorePageExample} alt="A project's official Plumber Score page, showing a D grade, the scanned repository, branch, and last update time" width={440} densities={[1, 2]} quality={92} class="max-w-sm rounded-xl" />
+<Figure width={384}>
+
+![A project's official Plumber Score page, showing a D grade, the scanned repository, branch, and last update time](../plumber-score-cicd-security-standard/score-page-example.png)
+
+</Figure>
 
 A few things worth knowing about publishing:
 
@@ -162,72 +160,41 @@ Full details, including the exact payload published, live in the [Plumber Score 
 
 ## FAQ
 
-<div class="my-4 space-y-2">
-
-<details>
-<summary>What is Plumber Score?</summary>
-
+<Accordion title="What is Plumber Score?">
 Plumber Score is an A–E security grade for CI/CD pipelines (GitLab CI and GitHub Actions), computed by the open-source Plumber CLI on every scan. Publishing it creates an official, independently verifiable score page at `score.getplumber.io`, plus an embeddable image for your README that links to it.
+</Accordion>
 
-</details>
-
-<details>
-<summary>Why does CI/CD security need its own standard?</summary>
-
+<Accordion title="Why does CI/CD security need its own standard?">
 Because the pipeline is the only stage of software delivery without one. Code is covered by SAST and SCA, runtime by DAST and monitoring, but the CI/CD configuration that holds secrets, deploy keys, and registry access is usually reviewed by hand, if at all. AI widens the gap: it multiplies the code and dependencies flowing through pipelines, generates CI configuration nobody reviews line by line, and powers automated attacks like the hackerbot-claw campaign that compromised 5 of 7 major repositories in 7 days using only known misconfigurations.
+</Accordion>
 
-</details>
-
-<details>
-<summary>How is Plumber Score calculated?</summary>
-
+<Accordion title="How is Plumber Score calculated?">
 Every scan starts at 100 points. Plumber assembles its findings into attack paths and charges each path by its tier (Critical 30, High 15, Medium 6, Low 3); findings on no path cost their own severity's price, 30 points at most together. If any attack path is Critical, final points are capped at 30, which forces the grade into the E band. The resulting points map to a letter from A (90 or above, excellent) to E (below 31, critical). The full algorithm, profile id `scoring-v4`, is documented in the [scoring specification](https://github.com/getplumber/plumber/blob/main/docs/scoring.md).
+</Accordion>
 
-</details>
-
-<details>
-<summary>Is Plumber Score free?</summary>
-
+<Accordion title="Is Plumber Score free?">
 Yes. The Plumber CLI is open source and free to run locally or in CI. Publishing your score to `score.getplumber.io`, the public score page and the README image, is also free and opt-in.
+</Accordion>
 
-</details>
-
-<details>
-<summary>Should I check the Plumber Score of my dependencies?</summary>
-
+<Accordion title="Should I check the Plumber Score of my dependencies?">
 Yes, that's half the point of a standard. Every dependency, container image, and third-party action you adopt runs through someone else's pipeline before it reaches yours, and incidents like `tj-actions/changed-files` and Shai-Hulud spread precisely through that inherited trust. A dependency's public Plumber Score tells you how its pipeline is configured before you trust what it ships; the score page at `score.getplumber.io/<host>/<owner>/<repo>` shows the latest grade for any published project.
+</Accordion>
 
-</details>
-
-<details>
-<summary>Does publishing my score expose my source code?</summary>
-
+<Accordion title="Does publishing my score expose my source code?">
 No. Publishing sends only the analysis JSON output (issue counts, control results, and the computed score), never your source code. All published scores are public, and the score always reflects the latest analysis of your default branch.
+</Accordion>
 
-</details>
-
-<details>
-<summary>How is Plumber Score different from OpenSSF Scorecard or SLSA?</summary>
-
+<Accordion title="How is Plumber Score different from OpenSSF Scorecard or SLSA?">
 [OpenSSF Scorecard](https://securityscorecards.dev/) evaluates repository-level security hygiene (branch protection, dependency pinning, fuzzing, and more), and [SLSA](https://slsa.dev/) describes build-provenance guarantees. Neither reads your pipeline YAML line by line. Plumber Score specifically grades the CI/CD configuration itself, the stage with direct access to secrets, registries, and deploy credentials. The three are complementary and commonly used together.
+</Accordion>
 
-</details>
-
-<details>
-<summary>Does Plumber Score work with both GitHub Actions and GitLab CI?</summary>
-
+<Accordion title="Does Plumber Score work with both GitHub Actions and GitLab CI?">
 Yes. The Plumber CLI supports both providers natively, and both the GitHub Action and the GitLab CI component can publish the score (`score-push: true` on GitHub, `score_push: true` on GitLab).
+</Accordion>
 
-</details>
-
-<details>
-<summary>Can a project game a good Plumber Score?</summary>
-
+<Accordion title="Can a project game a good Plumber Score?">
 It's designed to resist that. A single Critical attack path, a way for someone outside the team to run code in a job that holds a secret or a write token and publishes, deploys or writes to the repository, caps the grade at E regardless of how many other controls pass. Findings on no path are limited to 30 points together, so one noisy finding cannot dominate the score, but every path keeps its own price. And if a project publishes with a customized scanning policy instead of Plumber's default one, that's disclosed on its public score page.
-
-</details>
-
-</div>
+</Accordion>
 
 ## See where your project stands
 

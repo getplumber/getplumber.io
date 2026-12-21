@@ -85,43 +85,27 @@ The question is no longer *if* a supply chain attack will happen. It is whether 
 
 These well-documented incidents illustrate distinct attack vectors targeting CI/CD infrastructure:
 
-<div class="my-4 space-y-3">
-
-<details>
-<summary>**tj-actions/changed-files** (March 2025): 23,000 repos compromised</summary>
-
+<Accordion title="**tj-actions/changed-files** (March 2025): 23,000 repos compromised">
 A widely used GitHub Action was compromised, exfiltrating CI/CD secrets from ~23,000 repositories. Any pipeline referencing a mutable version tag pulled the malicious code. This demonstrated the danger of unpinned action versions and the blast radius of a single compromised dependency.
 
 [Analysis on Snyk](https://snyk.io/blog/tj-actions-supply-chain-attack-what-you-need-to-know/) | [Our dedicated article](/blog/tj-actions-compromised)
+</Accordion>
 
-</details>
-
-<details>
-<summary>**Shai-Hulud** (late 2025): npm + GitHub Actions exploitation</summary>
-
+<Accordion title="**Shai-Hulud** (late 2025): npm + GitHub Actions exploitation">
 Malicious npm packages combined with GitHub Actions exploitation to propagate across repositories, using CI runner security weaknesses to exfiltrate secrets and spread laterally. The campaign illustrated how multiple attack vectors can chain together through the CI/CD pipeline.
 
 [Analysis on Aikido](https://www.aikido.dev/blog/malware-hiding-in-plain-sight-spying-on-north-korean-hackers) | [Our dedicated article](/blog/shai-hulud)
+</Accordion>
 
-</details>
-
-<details>
-<summary>**SolarWinds** (December 2020): 18,000+ organizations affected</summary>
-
+<Accordion title="**SolarWinds** (December 2020): 18,000+ organizations affected">
 Attackers injected code into the build process of SolarWinds Orion, affecting 18,000+ organizations and demonstrating that build provenance and artifact integrity are critical. The attack went undetected for months, highlighting the need for continuous monitoring of build systems.
+</Accordion>
 
-</details>
-
-<details>
-<summary>**hackerbot-claw** (February 2026): 5 of 7 major repos compromised in 7 days</summary>
-
+<Accordion title="**hackerbot-claw** (February 2026): 5 of 7 major repos compromised in 7 days">
 An autonomous AI-powered bot scanned public repositories for exploitable GitHub Actions workflows and compromised 5 of 7 targeted repositories in one week. Targets included Aqua Security's Trivy (25k+ stars, 178 releases deleted), awesome-go (140k+ stars, `GITHUB_TOKEN` with write permissions exfiltrated), CNCF's akri, Microsoft's ai-discovery-agent, and DataDog's iac-scanner. Every exploit used a known, documented misconfiguration: `pull_request_target` with untrusted checkout, unescaped `${{ }}` expressions in `run:` blocks, missing `author_association` checks, and excessive token permissions. No zero-days were involved.
 
 [StepSecurity Analysis](https://www.stepsecurity.io/blog/hackerbot-claw-github-actions-exploitation) | [Our dedicated article](/blog/hackerbot-claw-cicd-governance) | [Trivy incident write-up 🇫🇷](https://blog.stephane-robert.info/post/trivy-depot-github-vide/)
-
-</details>
-
-</div>
+</Accordion>
 
 For a broader view, see our [Top 5 Software Supply Chain Security Incidents](/blog/top-5-cybersecurity-incidents-in-cicd) and the [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top-10-ci-cd-security-risks/).
 
@@ -324,65 +308,37 @@ This mapping is high-level and intended as a starting point. For precise article
 
 ## FAQ
 
-<div class="my-4 space-y-2">
-
-<details>
-<summary>What is CI/CD compliance?</summary>
-
+<Accordion title="What is CI/CD compliance?">
 CI/CD compliance means your pipelines meet defined security, quality, and governance standards. It covers how code is built, tested, and deployed, and ensures that these processes are auditable, repeatable, and aligned with regulatory frameworks like ISO 27001, NIS2, or DORA.
+</Accordion>
 
-</details>
-
-<details>
-<summary>How do you prove CI/CD compliance to auditors?</summary>
-
+<Accordion title="How do you prove CI/CD compliance to auditors?">
 By producing audit-ready evidence: pipeline execution logs, configuration snapshots, secret scan reports, template compliance checks, and drift detection records. Continuous monitoring tools can generate this evidence automatically, rather than relying on manual spot checks.
+</Accordion>
 
-</details>
-
-<details>
-<summary>What evidence should be retained for CI/CD compliance?</summary>
-
+<Accordion title="What evidence should be retained for CI/CD compliance?">
 Retain pipeline execution logs, security scan results (SAST, secret detection, dependency checks), branch protection configurations, merge request approval records, image scan reports, SBOM exports, and any drift detection alerts. Define a retention policy aligned with your regulatory requirements.
+</Accordion>
 
-</details>
-
-<details>
-<summary>How do you avoid bypassing required checks in CI/CD?</summary>
-
+<Accordion title="How do you avoid bypassing required checks in CI/CD?">
 Enforce mandatory pipeline templates that cannot be overridden. Protect critical branches with approval rules and disable force push. Use automated controls to detect when required security scans are missing or when pipeline configurations deviate from the approved baseline.
+</Accordion>
 
-</details>
-
-<details>
-<summary>How do you secure GitHub Actions tokens and CI/CD credentials?</summary>
-
+<Accordion title="How do you secure GitHub Actions tokens and CI/CD credentials?">
 Scope tokens to the minimum permissions required for each workflow. Use short-lived, automatically rotated credentials where possible. Restrict secret access to protected branches and environments. Monitor for overly broad token permissions across your CI runner security configuration.
+</Accordion>
 
-</details>
-
-<details>
-<summary>What is build provenance and why does it matter?</summary>
-
+<Accordion title="What is build provenance and why does it matter?">
 Build provenance is a verifiable record of how a software artifact was built: what source code, what tools, what environment. It supports artifact integrity and traceability, which regulators increasingly require. SBOM generation and signing/attestations are practical ways to implement it.
+</Accordion>
 
-</details>
-
-<details>
-<summary>What regulations require CI/CD compliance?</summary>
-
+<Accordion title="What regulations require CI/CD compliance?">
 ISO 27001 (information security management), NIS2 (network and information security), DORA (digital operational resilience for financial services), and the Cyber Resilience Act (CRA, product security for EU market) all include requirements that apply to CI/CD pipelines as part of the software supply chain.
+</Accordion>
 
-</details>
-
-<details>
-<summary>How often should CI/CD compliance be assessed?</summary>
-
+<Accordion title="How often should CI/CD compliance be assessed?">
 Continuously. Point-in-time assessments miss configuration drift, new vulnerabilities, and evolving threats. Automated, continuous compliance monitoring is the only scalable approach for organizations running dozens or hundreds of pipelines.
-
-</details>
-
-</div>
+</Accordion>
 
 ## Related Resources
 

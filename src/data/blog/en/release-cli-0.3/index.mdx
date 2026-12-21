@@ -14,16 +14,13 @@ tocHeadingIcons:
 ---
 
 import { Icon } from "astro-icon/components";
-import githubPlumberBanner from "./github-plumber-banner.png";
 
 
-<img
-  src={githubPlumberBanner.src}
-  alt="GitHub and Plumber"
-  class="not-content mb-6 block w-full max-w-md"
-  width={githubPlumberBanner.width}
-  height={githubPlumberBanner.height}
-/>
+<Figure width={448}>
+
+![GitHub and Plumber](../release-cli-0.3/github-plumber-banner.png)
+
+</Figure>
 
 **Plumber CLI 0.3 is here, and GitHub Actions is now a first-class target alongside GitLab CI/CD:**
 
@@ -85,9 +82,6 @@ v1 files still load with an in-memory conversion and a deprecation warning; migr
 - **GitHub repos**: Add or extend `github.controls:` in `.plumber.yaml` (start from `plumber config init` or `plumber config generate`), run `plumber analyze` in CI with `GH_TOKEN`.
 - **GitLab repos**: No workflow change required; bump the CLI. For the drop-in pipeline, use the latest [GitLab CI component](/docs/cli/gitlab#gitlab-ci-component) catalog entry when you refresh templates.
 - **Mixed estates**: Run `plumber config migrate`, then tune `gitlab.controls:` and `github.controls:` in one file.
-
-
-
 
 
 ---

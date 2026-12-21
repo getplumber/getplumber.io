@@ -4,6 +4,7 @@
  */
 
 import ComponentBlocks from "@components/KeystaticComponents/ComponentBlocks";
+import { mdxWithRaw } from "@components/KeystaticComponents/rawMdx";
 import { locales } from "@config/siteSettings.json";
 import {
   collection,
@@ -34,7 +35,7 @@ const Blog = (locale: (typeof locales)[number]) =>
       description: fields.text({
         label: "Description",
         description:
-          "Shown under the title, on the cards and in search results. Aim for 160 characters: search engines cut the rest.",
+          "Shown under the title, on the cards and in search results. Up to 400 characters; search engines show about the first 160, so put the essential there.",
         multiline: true,
         validation: { isRequired: true, length: { min: 1, max: 400 } },
       }),
@@ -93,7 +94,7 @@ const Blog = (locale: (typeof locales)[number]) =>
       }),
       // set by hand in the MDX file: kept as is when the post is saved from Keystatic
       tocHeadingIcons: fields.ignored(),
-      content: fields.mdx({
+      content: mdxWithRaw({
         label: "Content",
         description: "Start headings at level 2: the title is already the page's H1.",
         options: {
@@ -230,7 +231,7 @@ const OtherPages = (locale: (typeof locales)[number]) =>
         label: "Draft",
         description: "Set this page as draft to prevent it from being published.",
       }),
-      content: fields.mdx({
+      content: mdxWithRaw({
         label: "Page Contents",
         options: {
           bold: true,

@@ -16,10 +16,6 @@ categories:
   - "Supply Chain Security"
 ---
 
-import { Image } from "astro:assets";
-import chartRisks from "./chart-risk-exposure.png";
-import chartStars from "./chart-stars-vs-risk.png";
-
 > **Every dependency you install was built by someone else's pipeline. We graded 15k+ of those pipelines, continuously and in public. Nine out of ten carry a High or Critical risk right now.**
 
 ## The numbers
@@ -135,7 +131,7 @@ Grades summarise. Severity is the part that decides whether an incident is survi
 
 Pipeline risk is not one problem. It concentrates in a handful of recurring patterns, and the same ones show up again and again across the whole cohort.
 
-<Image src={chartRisks} alt="Share of 15k+ public projects exposed to each risk: unpinned or mutable dependencies 55%, over-broad or undeclared permissions 54%, unprotected default branch 49%, untrusted third-party sources 48%, injection and poisoning paths 15%, unmaintained or vulnerable dependencies 10%, secret over-exposure 5%, unverified remote code execution 4%, privileged container execution 1%" width={780} densities={[1, 2]} quality={92} class="mx-auto rounded-xl" />
+![Share of 15k+ public projects exposed to each risk: unpinned or mutable dependencies 55%, over-broad or undeclared permissions 54%, unprotected default branch 49%, untrusted third-party sources 48%, injection and poisoning paths 15%, unmaintained or vulnerable dependencies 10%, secret over-exposure 5%, unverified remote code execution 4%, privileged container execution 1%](../state-of-cicd-security-2026/chart-risk-exposure.png)
 
 <div class="my-6 grid gap-3 sm:grid-cols-2">
   <div class="border-border/50 rounded-lg border p-4">
@@ -178,7 +174,7 @@ The top four are the dangerous ones, because they combine. An unpinned action, p
 
 The comfortable assumption is that widely-used projects earn their trust: more eyes, more maintainers, better hygiene. The data says otherwise.
 
-<Image src={chartStars} alt="Share of GitHub projects graded D or E by star count: 80% for projects above 10k stars, 81% for 1k to 10k, 48% for 100 to 1k, and 68% under 100 stars" width={780} densities={[1, 2]} quality={92} class="mx-auto rounded-xl" />
+![Share of GitHub projects graded D or E by star count: 80% for projects above 10k stars, 81% for 1k to 10k, 48% for 100 to 1k, and 68% under 100 stars](../state-of-cicd-security-2026/chart-stars-vs-risk.png)
 
 - **Above 10k stars, 80% grade D or E** and 52% carry a Critical finding.
 - **The healthiest band is the unglamorous middle** (100 to 1k stars): 48% D or E, and 22% earn an A.
@@ -260,65 +256,37 @@ If your grade comes back a D or an E, you are in the majority. The difference is
 
 ## FAQ
 
-<div class="my-4 space-y-2">
-
-<details>
-<summary>What is the state of CI/CD security in 2026?</summary>
-
+<Accordion title="What is the state of CI/CD security in 2026?">
 Measurably poor. Across 15k+ public GitHub and GitLab projects graded by Plumber Radar in July 2026, 68% score E (the worst grade, reserved for Critical findings), 76% score D or E, and the average is a D. 91% carry a High or Critical finding, and 54% carry a Critical one.
+</Accordion>
 
-</details>
-
-<details>
-<summary>How were the pipelines graded?</summary>
-
+<Accordion title="How were the pipelines graded?">
 With the open-source Plumber CLI, which reads each project's pipeline configuration (`.gitlab-ci.yml`, `.github/workflows/*.yml`) and repository settings, evaluates them against pipeline-security and governance controls, and computes an A to E Plumber Score. Every scan starts at 100 points, findings subtract by severity, and one Critical finding forces an E. The scanner and the [scoring specification](https://github.com/getplumber/plumber/blob/main/docs/scoring.md) are open source, and every grade is public on [Plumber Radar](/radar).
+</Accordion>
 
-</details>
-
-<details>
-<summary>What are the most common CI/CD security risks?</summary>
-
+<Accordion title="What are the most common CI/CD security risks?">
 Four dominate: unpinned or mutable dependencies (55% of projects), over-broad or undeclared permissions (54%), unprotected default branches (49%), and untrusted third-party sources (48%). Behind them sit injection and cache-poisoning paths (15%), unmaintained or vulnerable dependencies (10%), secret over-exposure (5%) and unverified remote scripts (4%).
+</Accordion>
 
-</details>
-
-<details>
-<summary>Why do popular projects score worse?</summary>
-
+<Accordion title="Why do popular projects score worse?">
 Among GitHub projects with more than 10k stars, 80% grade D or E and 52% carry a Critical finding, worse than mid-size projects (the 100 to 1k star band is the healthiest, with 22% earning an A). Large projects accumulate more workflows, more third-party actions and more legacy configuration, and pipeline security is rarely anyone's explicit responsibility. Stars measure adoption, not the safety of the pipeline that ships the code.
+</Accordion>
 
-</details>
-
-<details>
-<summary>Why is CI/CD a blind spot?</summary>
-
+<Accordion title="Why is CI/CD a blind spot?">
 Application code is reviewed and dependencies are scanned, but the pipeline that builds and ships them usually belongs to nobody in particular. Governance risk exists even without a pipeline: 2,863 repositories in the cohort have no CI at all and still surfaced with findings such as an unprotected default branch.
+</Accordion>
 
-</details>
-
-<details>
-<summary>Is any of this hard to fix?</summary>
-
+<Accordion title="Is any of this hard to fix?">
 No. Every risk measured here lives in configuration files and repository settings. Pinning dependencies, declaring permission scopes, protecting the default branch and dropping privileged escape hatches is typically an afternoon of work, with no application code changes.
+</Accordion>
 
-</details>
-
-<details>
-<summary>How do I check my own project's grade?</summary>
-
+<Accordion title="How do I check my own project’s grade?">
 Run `plumber analyze` from your repository with the free, open-source [Plumber CLI](https://github.com/getplumber/plumber); the grade appears in the terminal immediately. Add `score-push: true` (GitHub) or `score_push: true` (GitLab) to your CI to publish a score page at `score.getplumber.io/<host>/<owner>/<repo>` that anyone can verify.
+</Accordion>
 
-</details>
-
-<details>
-<summary>Can I verify or reproduce these numbers?</summary>
-
+<Accordion title="Can I verify or reproduce these numbers?">
 Yes. The headline statistics come from the live [Plumber Radar](/radar) dashboard, which is public and refreshed continuously, so current figures will drift from this July 2026 snapshot as projects change. The scanner, the scoring algorithm, and every per-project grade are public, so any number can be re-derived by running the CLI against the same repository.
-
-</details>
-
-</div>
+</Accordion>
 
 <div id="study-metadata">
 <Aside variant="info" title="Study metadata">
