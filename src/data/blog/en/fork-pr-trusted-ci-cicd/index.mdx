@@ -30,7 +30,7 @@ The attack needed no stolen maintainer account and no poisoned package. The pipe
 - The first opened on December 18 at 17:52 UTC, the last on December 19 at 17:50 UTC. All 20 came from `massimotest2028`, an account created on October 4, and all were closed the last time we could read them.
 - Many used dull titles such as "draft build verification" and were closed within a minute or two.
 - **The evidence is going away.** By about 20:45 UTC on December 19, the account's page returned a 404. So did the nine pull requests we re-checked, and the privileged runs on Gemini CLI and Genesis described below. The times in this article are the ones GitHub showed before that. The Node.js team's report says GitHub "appears to have banned" the account. The commits are still there: OX Security found them under `refs/pull/<N>/head` in the targeted repositories, and we confirmed it for Gemini CLI #30935 and nodejs.org #9413.
-- **The artifacts outlived the runs.** [StepSecurity](https://www.stepsecurity.io/blog/massimotest2028-pull-request-ci-attack) found the attacker's two artifacts still listed. At about 07:15 UTC on December 20, GitHub's API still showed both, while their runs returned a 404. The Gemini CLI one, due to expire on December 25, was gone by about 21:45 UTC on December 20. The Genesis one, and the two Genesis artifacts of the second wave, were still listed then.
+- **The artifacts outlived the runs.** [StepSecurity](https://www.stepsecurity.io/blog/massimotest2028-pull-request-ci-attack) found the attacker's two artifacts still listed. At about 07:15 UTC on December 20, GitHub's API still showed both, while their runs returned a 404. The Gemini CLI one, due to expire on December 25, was gone by about 21:45 UTC on December 20. The Genesis one, and the two Genesis artifacts of the second wave, were still listed on December 21 at about 09:10 UTC.
 
 **Door one: `workflow_run`**
 
@@ -49,7 +49,8 @@ The attack needed no stolen maintainer account and no poisoned package. The pipe
 **The second wave, from December 20**
 
 - `nespresso2020`, an account created that morning at 10:45 UTC, opened 14 pull requests on 11 projects between 12:20 and 15:11 UTC. All are closed, none was merged. SafeDep [calls it the same plan](https://safedep.io/blog/fork-pull-request-attack-returns-trpc-chakra-ui-genesis), and says it cannot confirm that one person controls both accounts. OpenSourceMalware thinks it is "the same operator, or at least the same tooling".
-- **It did not stop there.** GitHub shows two more from the same account: Starlight at 19:10 UTC, where Netlify's comment says the failed preview was "Built without sensitive environment variables", and a small repository on December 21 at 00:11 UTC. Both are closed, not merged.
+- **It did not stop there.** GitHub showed two more from the same account: Starlight at 19:10 UTC, where Netlify's comment said the failed preview was "Built without sensitive environment variables", and a small repository on December 21 at 00:11 UTC. Both were closed, not merged.
+- **This account is gone too.** By about 09:10 UTC on December 21, its page returned a 404. So did the two pull requests we re-checked (`cybersemics/em` and Starlight) and the two Genesis runs. As with the first wave, the times here are the ones GitHub showed before that.
 - **Genesis ran the code again, twice**, through the same `nyx_plugin.yml`, per SafeDep. It says the job's environment held no repository secret, but the private plugin repository was checked out next to the fork's code. Each run left a [public artifact](https://api.github.com/repos/Genesis-Embodied-AI/genesis-world/actions/artifacts/17370496891) that expires on December 27.
 - **Five projects built the fork's code in a preview**, per SafeDep: tRPC, Chakra UI and next-ai-draw-io on Vercel, Mermaid and the StackBlitz docs on Netlify. On Mermaid, Netlify's comment says the preview was "Built without sensitive environment variables".
 - **`cybersemics/em` had a close call.** Its [preview workflow](https://github.com/cybersemics/em/blob/main/.github/workflows/vercel-preview.yml) runs on `pull_request_target`, checks out the pull request and sets a Vercel token for the whole workflow. The attacker's pull request started it. Per SafeDep, only a quoting mistake in the attacker's script stopped it.
@@ -85,7 +86,7 @@ The attack needed no stolen maintainer account and no poisoned package. The pipe
 
 <Aside variant="caution" title="Three quick checks">
 
-**1. Did these accounts reach you?** Do not rely on a GitHub search: the first account and its pull requests we re-checked now return a 404, and the second may follow, so an empty result proves nothing. Look where copies stay:
+**1. Did these accounts reach you?** Do not rely on a GitHub search: both accounts, and the pull requests we re-checked, now return a 404, so an empty result proves nothing. Look where copies stay:
 
 - your mailbox and chat, for GitHub notifications that mention `massimotest2028` or `nespresso2020`;
 - the deployment list in Vercel or Netlify, for builds from a fork since December 18, failed ones included;
@@ -126,7 +127,7 @@ gh api 'repos/OWNER/REPO/actions/runs?event=workflow_run&created=%3E%3D2026-12-1
 
 Repeat with `event=pull_request_target`. For each account you do not know, open the run and look at what it checked out and which artifacts it uploaded. The job may look like an ordinary failure.
 
-An empty list is not proof. The two privileged runs from the first wave, on Gemini CLI and Genesis, no longer open on GitHub, yet their artifacts stayed listed for at least a day. So check the artifacts too:
+An empty list is not proof. The two privileged runs from the first wave, on Gemini CLI and Genesis, no longer open on GitHub, yet their artifacts stayed listed for at least a day. The two Genesis runs from the second wave are gone too, and their artifacts were still listed on December 21. So check the artifacts too:
 
 ~~~bash
 gh api --paginate 'repos/OWNER/REPO/actions/artifacts?per_page=100' \
