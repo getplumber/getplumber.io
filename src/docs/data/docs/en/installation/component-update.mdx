@@ -1,15 +1,43 @@
 ---
-title: Update the Plumber component copy
-seoTitle: Update your GitLab's copy of the Plumber CI/CD component
-description: Refresh the copy of the Plumber CI/CD component hosted on your own GitLab after a Plumber release, on any kind of installation.
+title: Create or update the Plumber component copy
+seoTitle: Create or update your GitLab's copy of the Plumber CI/CD component
+description: Create the copy of the Plumber CI/CD component hosted on your own GitLab, and refresh it after a Plumber release, on any kind of installation.
 sidebar:
   order: 5
-  label: Component update
+  label: Component copy
 ---
 
-If your GitLab holds a [copy of the Plumber CI/CD component](/docs/installation/docker-compose#-plumber-component-in-your-gitlab),
-refresh it after each Plumber update so pipelines get the matching version. Pipelines that
-include the component from `gitlab.com` need nothing.
+One script, `scripts/component-update.sh`, both **creates** your GitLab's
+[copy of the Plumber CI/CD component](/docs/installation/docker-compose#-plumber-component-in-your-gitlab)
+and **updates** it. Refresh the copy after each Plumber update so pipelines get the matching
+version. Pipelines that include the component from `gitlab.com` need nothing.
+
+## 🆕 First creation
+
+Despite its name, `scripts/component-update.sh` creates the project on its first run and updates
+it on every later run. There is no separate creation script. If the installer did not publish the
+component (you answered no, or the step failed), run:
+
+```bash
+./scripts/component-update.sh --gitlab-url <gitlab-url> --project <group-full-path>/plumber
+```
+
+Before the first run, check:
+
+- **The group exists, and you give its full path from the root**, for example `parent/child`:
+  what follows `<gitlab-url>/` in the group's address, not its display name.
+- **The token belongs to an Owner of that group** (or to an instance Admin) and has the `api`
+  scope. Creating the project and publishing it to the CI/CD catalog both need it.
+- **The machine that runs the script reaches `gitlab.com`**: the copy is cloned from
+  `https://gitlab.com/getplumber/plumber.git`, then pushed to your GitLab. If it cannot, set
+  `PLUMBER_COMPONENT_SOURCE` to the git URL of a copy it can reach.
+
+Then set the copy in Plumber, as an Admin, in `Settings > Component`.
+
+<Aside variant="caution">
+A component published **after the first sync** appears in the onboarding wizard only after the
+next sync. Until then, set it by hand in `Settings > Component`.
+</Aside>
 
 ## 🧰 The script
 
@@ -21,8 +49,9 @@ and checks the version is in the catalog. Running it again when nothing is new c
 It needs:
 
 - a clone of the installation repository, `curl` and `git`
-- a GitLab token with the `api` scope from an **Owner** of the group (or an instance Admin),
-  used for this run only
+- access to `gitlab.com` (HTTPS) from the machine that runs it
+- a GitLab token with the `api` scope from an **Owner** of the target group (or an instance
+  Admin), used for this run only
 - a runner on the project that can pull `registry.gitlab.com/gitlab-org/release-cli`
 
 ## ⚙️ Inputs
@@ -35,6 +64,9 @@ never an option.
 | GitLab URL        | `GITLAB_URL`                | `--gitlab-url URL`     |
 | Component project | `PLUMBER_COMPONENT_PROJECT` | `--project GROUP/NAME` |
 | GitLab token      | `PLUMBER_COMPONENT_TOKEN`   | prompt only            |
+
+The component project is the group's full path from the root, then the project name:
+`<group-full-path>/plumber`.
 
 ## 🚀 Run it
 
@@ -55,7 +87,7 @@ With the Platform update, reading `GITLAB_URL` and `PLUMBER_COMPONENT_PROJECT` f
 Alone (the script does not read `.env`):
 
 ```bash
-./scripts/component-update.sh --project my-group/plumber
+./scripts/component-update.sh --gitlab-url <gitlab-url> --project <group-full-path>/plumber
 ```
 
 </TabsContent>
@@ -66,7 +98,7 @@ From any machine that reaches your GitLab:
 ```bash
 git clone https://github.com/getplumber/plumber-platform.git plumber-platform
 cd plumber-platform
-./scripts/component-update.sh --gitlab-url https://gitlab.mydomain.com --project my-group/plumber
+./scripts/component-update.sh --gitlab-url <gitlab-url> --project <group-full-path>/plumber
 ```
 
 Run `git pull` before each run.
@@ -77,16 +109,16 @@ Run `git pull` before each run.
 Export the three values; a missing one is an error, not a hang:
 
 ```bash
-export GITLAB_URL="https://gitlab.mydomain.com"
-export PLUMBER_COMPONENT_PROJECT="my-group/plumber"
-export PLUMBER_COMPONENT_TOKEN="<owner token>"
+export GITLAB_URL="<gitlab-url>"
+export PLUMBER_COMPONENT_PROJECT="<group-full-path>/plumber"
+export PLUMBER_COMPONENT_TOKEN="<owner-token>"
 ./scripts/component-update.sh
 ```
 
 </TabsContent>
 </Tabs>
 
-The script ends with `Component published: gitlab.mydomain.com/my-group/plumber/plumber@<version>`.
+The script ends with `Component published: <gitlab-host>/<group-full-path>/plumber/plumber@<version>`.
 If `component_ref` in `Settings > Component` is empty, pipelines pick up the new version on their
 next run; if it is pinned, move it.
 
@@ -99,7 +131,8 @@ next run; if it is pinned, move it.
 | `--dry-run`         | Print the plan, touch nothing, no token needed              |
 
 If no runner picks up the release pipeline in time, fix the runner and run again with
-`--publish-only`.
+`--publish-only`. When a step fails, the script prints the cause and the exact command to run
+again.
 
 <Aside variant="info">
 The component's job still pulls the `getplumber/plumber` image from Docker Hub. To use your own

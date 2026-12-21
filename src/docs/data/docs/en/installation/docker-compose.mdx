@@ -39,7 +39,7 @@ line endings with `dos2unix`.
 
 Create a DNS `A` record pointing your chosen domain to your server's public IP address:
 
-- **Name**: `<your_plumber_domain>` (e.g. `plumber.mydomain.com`)
+- **Name**: `<your_plumber_domain>`
 - **Type**: `A`
 - **Content**: `<your-server-public-ip>`
 
@@ -47,62 +47,128 @@ Create a DNS `A` record pointing your chosen domain to your server's public IP a
 
 <Tabs defaultValue="quick" syncKey="install-method">
   <TabsList>
-    <TabsTrigger value="quick" class="text-base font-bold py-2.5 px-5">⚡ Quick install (recommended)</TabsTrigger>
+    <TabsTrigger value="quick" class="text-base font-bold py-2.5 px-5">⚡ Installer (recommended)</TabsTrigger>
     <TabsTrigger value="manual" class="text-base font-bold py-2.5 px-5">🔧 Manual install</TabsTrigger>
   </TabsList>
   <TabsContent value="quick">
 
-Run the interactive installer on your server:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/getplumber/plumber-platform/main/install.sh | bash
-```
-
-Pick **Production** as the deployment type. The installer then asks for:
-
-1. **Plumber domain name**, for example `plumber.mydomain.com`. The installer checks that it
-   resolves and warns you (without stopping) if the DNS record is not in place yet.
-2. **GitLab instance URL**, for example `https://gitlab.mydomain.com`.
-3. **Connection scope**: the whole GitLab instance (the OAuth application is created by an
-   instance Admin) or one root group (the application is created in that group, and you give its
-   exact path, the `full_path` as GitLab shows it).
-4. **[GitLab OAuth application](/docs/installation#gitlab-oauth-application)**: the installer
-   prints the link to the right Applications page and the exact values to fill in, including the
-   redirect URI `https://<your_plumber_domain>/api/v1/auth/callback`, then asks for the
-   **Application ID** and the **Secret**.
-5. **Plumber component** (optional): copy the CI/CD component into a project of your GitLab and
-   publish it to your CI/CD catalog (see [below](#-plumber-component-in-your-gitlab)). If you
-   accept, the installer asks for the target group and a token from an Owner of that group, used
-   for this run only.
-6. **TLS certificate method**: Let's Encrypt (the server must be reachable from the internet), or
-   your own certificates, which you place at `.docker/traefik/certs/plumber_fullchain.pem` and
-   `.docker/traefik/certs/plumber_privkey.pem`.
-7. **Custom Certificate Authority**: answer yes if your GitLab instance (or your own Plumber
-   certificate) is signed by a private CA, then drop the root CA files (`.pem` or `.crt`) into
-   `.docker/ca-certificates/`.
-8. **Database**: the bundled PostgreSQL container, or your own external instance (host, port,
-   user, database name, password, SSL mode, timezone).
-
-Answer yes to **Start Plumber now?** (the first boot runs the database migrations, so it takes a
-moment), then open `https://<your_plumber_domain>` and sign in with GitLab as a
-[Plumber Admin](/docs/use-plumber/roles-permissions#admin) to finish the setup. If you asked for
-the component copy, the installer ends with `Component published` and the value to set in
-Settings; otherwise it says why and how to run the step again.
-
-<Aside variant="caution">
-The installer refuses to run when a `.env` already exists in the directory. That file holds
-`PLUMBER_TOKEN_ENCRYPTION_KEY`, which seals every stored GitLab secret and **cannot be rotated in
-place**. To upgrade an existing install run `./scripts/update.sh` instead.
-</Aside>
-
-<Aside variant="info">
-You can also clone the repository first and run the installer locally:
+Clone the installation repository on your server, then run the interactive installer:
 
 ```bash
 git clone https://github.com/getplumber/plumber-platform.git plumber-platform
 cd plumber-platform
 ./install.sh
 ```
+
+This path needs `github.com` only. Check the other
+[outbound hosts](/docs/installation#-network-access) before you start.
+
+<Aside variant="info">
+**Alternative: one line.** This command downloads the installer from
+`raw.githubusercontent.com`, which must be open too, and clones the repository for you:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/getplumber/plumber-platform/main/install.sh | bash
+```
+</Aside>
+
+Pick **Production** as the deployment type.
+
+#### What the installer does
+
+In this order:
+
+1. **Pre-flight checks.** Docker is running, the Compose plugin is 2.20.2 or later, Git and
+   OpenSSL are installed, ports 80 and 443 are free. Then the outbound hosts: Docker Hub,
+   `github.com`, `raw.githubusercontent.com` and `gitlab.com`. A host that does not answer is a
+   warning that says what it costs, not a stop.
+2. **Image pull, before any question.** If the images cannot be pulled, the installer stops here,
+   names the hosts to open and writes nothing. Fix the access (or use a
+   [private registry or mirror](#-private-registry-or-mirror)) and run it again.
+3. **The questions** (listed below).
+4. **TLS files check** (your own certificates only). The installer waits until both files are in
+   place, then checks them: both are valid PEM, the key matches the certificate, the certificate
+   has not expired and it covers your domain.
+5. **Secrets and `.env`.** It generates the secrets and writes `.env`.
+6. **Start.** On **Start Plumber now?** it starts the stack and waits for the backend (the first
+   boot runs the database migrations, so it takes a moment).
+7. **GitLab connection.** It runs `plumber-bootstrap`, which checks that a GitLab instance
+   answers at your URL before it stores anything.
+8. **Component** (if you asked for it). It copies the Plumber component into your GitLab and
+   publishes it.
+
+#### The questions
+
+1. **Plumber domain name**: `<your_plumber_domain>`. The installer checks that it resolves and
+   warns you (without stopping) if the DNS record is not in place yet.
+2. **GitLab instance URL**: `<gitlab-url>`, the address of GitLab itself, starting with
+   `https://`. **Double-check it**: it cannot be changed once stored.
+3. **Connection scope**: the whole GitLab instance (the OAuth application is created by an
+   instance Admin) or one root group (the application is created in that group, and you give its
+   exact path, the `full_path` as GitLab shows it, plus a GitLab access token with the `api` scope
+   whose owner is Maintainer or above on that group).
+4. **[GitLab OAuth application](/docs/installation#gitlab-oauth-application)**: the installer
+   prints the link to the right Applications page and the exact values to fill in, including the
+   redirect URI `https://<your_plumber_domain>/api/v1/auth/callback`, then asks for the
+   **Application ID** and the **Secret**.
+5. **TLS certificate method**: Let's Encrypt (the server must be reachable from the internet), or
+   your own certificates. For your own, the installer prints the two paths and waits:
+   - `.docker/traefik/certs/plumber_fullchain.pem`: the server certificate first, then its chain
+   - `.docker/traefik/certs/plumber_privkey.pem`: its private key, without a passphrase
+
+   Copy the files, then press Enter. To check them yourself at any time:
+   `./scripts/preflight.sh --tls <your_plumber_domain>`.
+6. **Custom Certificate Authority**: answer yes if your GitLab instance (or your own Plumber
+   certificate) is signed by a private CA, then drop the root CA files (`.pem` or `.crt`) into
+   `.docker/ca-certificates/` and press Enter.
+7. **Database**: the bundled PostgreSQL container, or your own external instance (host, port,
+   user, database name, password, SSL mode, timezone).
+8. **Plumber component** (optional): copy the CI/CD component into a project of your GitLab and
+   publish it to your CI/CD catalog (see [below](#-plumber-component-in-your-gitlab)). If you
+   accept, the installer asks for the target group (its full path from the root) and a token
+   from an Owner of that group, used for this run only. Both are checked at once, while you can
+   still correct them.
+
+Then open `https://<your_plumber_domain>` and sign in with GitLab as a
+[Plumber Admin](/docs/use-plumber/roles-permissions#admin) to finish the setup. If you asked for
+the component copy, the installer ends with `Component published` and the value to set in
+Settings; otherwise it says why and how to run the step again.
+
+#### When a step fails
+
+The installer never ends without a word. When it stops after `.env` was written, it prints
+**Where this install stands**: what is done, what is not, and the exact commands that are left,
+filled with your values.
+
+```text
+Where this install stands
+  ✓ Configuration and secrets are in <directory>/.env
+  ✗ Plumber is not started
+  ✗ The GitLab connection is not configured: nobody can sign in yet
+```
+
+Fix the cause shown above that block, then continue:
+
+```bash
+./install.sh --resume
+```
+
+`--resume` keeps `.env` and its secrets, pulls the images again, and does what is left. It asks
+again only for what is never stored: the OAuth application, the connection scope and the tokens.
+It first asks whether to configure the GitLab connection in this run: answer no only if a
+previous run printed `GitLab connection configured`.
+
+<Aside variant="caution">
+Without `--resume`, the installer never touches an existing `.env`. That file holds
+`PLUMBER_TOKEN_ENCRYPTION_KEY`, which seals every stored GitLab secret and **cannot be rotated in
+place**. To continue an install that stopped, run `./install.sh --resume`. To upgrade an existing
+install, run `./scripts/update.sh`.
+</Aside>
+
+<Aside variant="info">
+If a custom CA file is added or changed after the install, run `./scripts/ca-bundle.sh` again,
+then `docker compose up -d --force-recreate backend frontend`. Plumber only trusts what that
+script bundled.
 </Aside>
 
   </TabsContent>
@@ -132,13 +198,11 @@ Edit `.env` and set `DOMAIN_NAME` and `GITLAB_URL`:
 
 ```bash title=".env"
 DOMAIN_NAME="<your_plumber_domain>"
-GITLAB_URL="https://<url_of_your_gitlab_instance>"
+GITLAB_URL="<gitlab-url>"
 ```
 
-```bash title="Example"
-DOMAIN_NAME="plumber.mydomain.com"
-GITLAB_URL="https://gitlab.mydomain.com"
-```
+`<your_plumber_domain>` is a host name with no scheme. `<gitlab-url>` is the address of GitLab
+itself, starting with `https://`. Replace both, brackets included.
 
 <Aside variant="info">
 The connection scope (whole instance or one root group) is **not** an `.env` setting in v2: it is
@@ -247,12 +311,13 @@ reachable. Fix what it reports before starting.
 
 Create the [GitLab OAuth application](/docs/installation#gitlab-oauth-application) first
 (redirect URI `https://<your_plumber_domain>/api/v1/auth/callback`), then run
-`plumber-bootstrap` once, inside the backend container:
+`plumber-bootstrap` once, inside the backend container. Replace `<gitlab-url>` and
+`<application-id>`, brackets included:
 
 ```bash
 read -rs -p "OAuth application secret: " PLUMBER_BOOTSTRAP_CLIENT_SECRET; echo; export PLUMBER_BOOTSTRAP_CLIENT_SECRET
 docker compose exec -T -e PLUMBER_BOOTSTRAP_CLIENT_SECRET backend plumber-bootstrap \
-  -base-url https://gitlab.mydomain.com -client-id <application-id> -scope instance
+  -base-url <gitlab-url> -client-id <application-id> -scope instance
 ```
 
 The secret is read from your shell and passed with the **name-only** form of `-e`: `docker compose
@@ -266,8 +331,50 @@ the same way as the secret, and it becomes the access token Plumber syncs with:
 ```bash
 read -rs -p "GitLab access token: " PLUMBER_BOOTSTRAP_TOKEN; echo; export PLUMBER_BOOTSTRAP_TOKEN
 docker compose exec -T -e PLUMBER_BOOTSTRAP_CLIENT_SECRET -e PLUMBER_BOOTSTRAP_TOKEN backend plumber-bootstrap \
-  -base-url https://gitlab.mydomain.com -client-id <application-id> -scope group -root-group <path>
+  -base-url <gitlab-url> -client-id <application-id> -scope group -root-group <root-group-path>
 ```
+
+What the command does before it stores anything:
+
+- **It waits for the backend.** The database schema is created by the backend on its first boot.
+  If it is not there yet, `plumber-bootstrap` waits up to 90 seconds. Add `-wait 3m` to wait
+  longer.
+- **It checks the URL.** It sends one request with no credential to
+  `<gitlab-url>/api/v4/version`, from the backend container, and stops unless a GitLab instance
+  answers. A mistyped URL is refused instead of being stored.
+
+<Aside variant="danger">
+**Double-check `-base-url`.** Once stored, the base URL cannot be changed: not by a second run,
+not by any other option of the command. With a wrong URL nobody can sign in to correct it in
+Settings.
+</Aside>
+
+**If the command refuses.** Each refusal has its own message, and nothing is written in any of
+them.
+
+| Message starts with | What it means | What to do |
+|---|---|---|
+| `bootstrap: the database schema is not there yet` | The backend has not finished its first boot | Check `docker compose logs backend`. Wait until it says `control-plane backend listening` (or run `docker compose restart backend`), then run the command again |
+| `bootstrap: the base URL does not answer as a GitLab instance` | No GitLab answered at `-base-url` from the backend container. The message names the request and what came back | Correct `-base-url`. If GitLab uses a private CA, do step 5 first. If the URL is right and the network path is not open yet, add `-skip-url-check` |
+| `bootstrap: the default instance already has a connection configured (base URL ...)` | A previous run succeeded. The message shows the stored base URL | If the URL shown is right: nothing to do, sign in. If it is wrong: see below |
+
+`-skip-url-check` stores the URL **unchecked**. Use it only when the backend cannot reach GitLab
+yet and you are sure of the URL.
+
+**A wrong base URL is already stored.** No command changes it. On an install that holds no data
+yet, empty the database and run `plumber-bootstrap` again. With the bundled PostgreSQL:
+
+```bash
+docker compose down
+docker volume rm plumber_postgres-data
+docker compose up -d
+```
+
+<Aside variant="danger">
+`docker volume rm plumber_postgres-data` deletes the whole Plumber database. Do it only on a
+fresh install with nothing to keep. Keep `.env`: it is still valid. With an external PostgreSQL,
+drop and recreate the Plumber database instead.
+</Aside>
 
 #### Step 8: First login
 
@@ -281,38 +388,163 @@ Open `https://<your_plumber_domain>` and sign in with GitLab as a
 
 Pipelines include the Plumber CI/CD component from `gitlab.com/getplumber/plumber`. If your GitLab
 cannot reach gitlab.com, or you prefer a copy you control, the installer offers to copy it into a
-project of your instance and to publish its latest version to your CI/CD catalog. The same
-operation runs on its own at any time, from the installation repository:
+project of your instance and to publish its latest version to your CI/CD catalog.
+
+### First creation
+
+Despite its name, `scripts/component-update.sh` is also the script that **creates** the copy. Its
+first run creates the project; every later run updates it. Run it from the installation
+repository, at any time:
 
 ```bash
-./scripts/component-update.sh --gitlab-url https://gitlab.mydomain.com --project my-group/plumber
+./scripts/component-update.sh --gitlab-url <gitlab-url> --project <group-full-path>/plumber
 ```
 
-It creates (or reuses) the project `my-group/plumber` with the description the catalog requires,
-copies every branch and tag, flags the project as a CI/CD catalog project, runs the release
-pipeline on the latest tag and checks that the version is listed in the catalog before it reports
-success. It needs:
+It creates (or reuses) the project with the description the catalog requires, copies every branch
+and tag, flags the project as a CI/CD catalog project, runs the release pipeline on the latest tag
+and checks that the version is listed in the catalog before it reports `Component published`.
 
-- a token with the `api` scope from an **Owner** of the group (or an instance Admin): the script
+What it needs:
+
+- **The group, by its full path from the root**, for example `parent/child`: what follows
+  `<gitlab-url>/` in the group's address, not its display name. The group must already exist.
+- **A token with the `api` scope from an Owner of that group** (or an instance Admin). The script
   asks for it (or reads `PLUMBER_COMPONENT_TOKEN` from the environment), uses it for this run only
-  and never stores it
-- a runner available to the new project that can pull `registry.gitlab.com/gitlab-org/release-cli`
-
-After each Plumber update, [refresh the copy](/docs/installation/component-update).
+  and never stores it.
+- **Access to `gitlab.com` from the machine that runs the script.** The copy is cloned from
+  `https://gitlab.com/getplumber/plumber.git`, then pushed to your GitLab. If that machine cannot
+  reach `gitlab.com`, set `PLUMBER_COMPONENT_SOURCE` to the git URL of a copy it can reach.
+- **A runner available to the new project** that can pull
+  `registry.gitlab.com/gitlab-org/release-cli`.
 
 When it succeeds, set the copy as the component in Plumber, as an Admin, in `Settings > Component`:
-`component_path` is `my-group/plumber`, and `component_ref` stays empty to follow the latest
-version (or holds a tag to pin it). Pipelines then include
-`gitlab.mydomain.com/my-group/plumber/plumber@<version>`.
+`component_path` is `<group-full-path>/plumber`, and `component_ref` stays empty to follow the
+latest version (or holds a tag to pin it). Pipelines then include
+`<gitlab-host>/<group-full-path>/plumber/plumber@<version>`.
+
+<Aside variant="caution">
+**Published after the first sync?** The onboarding wizard finds the component in the inventory
+that Plumber syncs from GitLab. A component published after the first sync appears in the wizard
+only after the next sync. Until then, set it by hand in `Settings > Component`.
+</Aside>
+
+After each Plumber update, [refresh the copy](/docs/installation/component-update).
 
 <Aside variant="info">
 The component's job still pulls the `getplumber/plumber` image from Docker Hub. Mirroring that
 image into your registry is a separate step: set the `image` input of the component to your copy.
 </Aside>
 
+## 🏢 Private registry or mirror
+
+The stack pulls five images, all from Docker Hub. On a server that cannot reach Docker Hub, pick
+the case that matches your network.
+
+### Case 1: the Docker daemon has a registry mirror
+
+If your company runs a pull-through mirror of Docker Hub, configure the Docker daemon with it.
+Nothing changes in Plumber. Check first what the daemon uses:
+
+```bash
+docker info | grep -A 3 "Registry Mirrors"
+```
+
+If the list is empty, add the mirror to `/etc/docker/daemon.json` and restart Docker:
+
+```json title="/etc/docker/daemon.json"
+{
+  "registry-mirrors": ["https://<mirror-host>"]
+}
+```
+
+```bash
+sudo systemctl restart docker
+```
+
+Then test one pull. This prints the first image of the list and pulls it:
+
+```bash
+docker pull "$(./scripts/list-images.sh | head -n 1)"
+```
+
+Behind a corporate proxy without a mirror, the daemon needs its own
+[proxy configuration](https://docs.docker.com/engine/daemon/proxy/): a proxy set in your shell is
+not used for pulls.
+
+### Case 2: copy the images to your own registry
+
+<Steps>
+
+1. List the images of the release you are installing. The script reads them from the Compose
+   files, and needs neither Docker nor a `.env`:
+
+   ```bash
+   ./scripts/list-images.sh
+   ```
+
+2. Copy each image to the same path under your registry, from a machine that reaches both Docker
+   Hub and your registry. Replace `<registry-host>`. Run `docker login <registry-host>` first if
+   your registry needs credentials:
+
+   ```bash
+   REGISTRY="<registry-host>"
+   for image in $(./scripts/list-images.sh); do
+     target="${REGISTRY}/${image#docker.io/}"
+     docker pull "$image" && docker tag "$image" "$target" && docker push "$target"
+   done
+   ```
+
+3. On the Plumber server, create `compose.override.yml` next to `compose.yml`. Docker Compose
+   reads it automatically. Give every service its image in your registry, **with the tags that
+   step 1 printed**:
+
+   ```yaml title="compose.override.yml"
+   services:
+     frontend:
+       image: <registry-host>/getplumber/platform-frontend:<version>
+     backend:
+       image: <registry-host>/getplumber/platform-backend:<version>
+     redis:
+       image: <registry-host>/library/redis:<tag>
+     postgres:
+       image: <registry-host>/library/postgres:<tag>
+     traefik-le:
+       image: <registry-host>/library/traefik:<tag>
+     traefik-custom-certs:
+       image: <registry-host>/library/traefik:<tag>
+   ```
+
+4. Run the installer. Its image pull step now pulls from your registry:
+
+   ```bash
+   ./install.sh
+   ```
+
+</Steps>
+
+On every update, the two Plumber images change tag. Before `./scripts/update.sh`: run `git pull`,
+run steps 1 and 2 again, and put the new `<version>` in `compose.override.yml`.
+
+<Aside variant="info">
+`scripts/backup.sh` and `scripts/restore.sh` start a PostgreSQL client image with `docker run`,
+outside Compose, so the override file does not apply to them. Make that image available under its
+Docker Hub name once (replace `18` with your PostgreSQL version):
+
+```bash
+docker pull <registry-host>/library/postgres:18
+docker tag <registry-host>/library/postgres:18 postgres:18
+```
+</Aside>
+
 ## ⏫ Update
 
-To move to a new version, run the update script from the repository root:
+Take a [backup](#-backup) first: it is the only way back.
+
+```bash
+./scripts/backup.sh 18
+```
+
+Then run the update script from the repository root:
 
 ```bash
 ./scripts/update.sh
@@ -320,13 +552,52 @@ To move to a new version, run the update script from the repository root:
 
 The backend migrates the database on boot, so the first start after an update can take longer than
 usual. Add `--component` to also refresh your [copy of the Plumber component](#-plumber-component-in-your-gitlab)
-(details: [Update the Plumber component copy](/docs/installation/component-update)).
+(details: [Create or update the Plumber component copy](/docs/installation/component-update)).
 
 <Aside variant="caution">
 Upgrades are **sequential and additive**: go through the releases in order, do not skip a line of
-the history by jumping several versions at once. To roll back, check out the previous release tag
-(`git checkout v2.0.0`) and run `docker compose up -d`. **Never downgrade the database by hand.**
+the history by jumping several versions at once. **Never downgrade the database by hand.**
 </Aside>
+
+### Roll back
+
+Checking out an older release tag is **not** a rollback: the update migrated the database, and an
+older image refuses to start on a newer database schema. A rollback is a restore of the backup
+taken before the update.
+
+<Steps>
+
+1. Stop the stack
+   ```bash
+   docker compose down
+   ```
+
+2. Go back to the release you ran before the update
+   ```bash
+   git checkout <previous-version-tag>
+   ```
+
+3. With the bundled PostgreSQL, remove the migrated database. Its content comes back from the
+   backup in step 5
+   ```bash
+   docker volume rm plumber_postgres-data
+   ```
+   With an external PostgreSQL, drop and recreate the Plumber database instead.
+
+4. Start the stack
+   ```bash
+   docker compose up -d
+   ```
+
+5. Restore the backup taken before the update
+   ```bash
+   ./scripts/restore.sh 18 backups/<backup-file>.tar.gz
+   ```
+
+</Steps>
+
+Everything written to Plumber after that backup is lost. To move forward again later, run
+`git checkout main`, then `./scripts/update.sh`.
 
 ## 🔄 Backup and restore
 
