@@ -106,8 +106,9 @@ Nothing is ever deleted. The report marks each object that will be replaced with
 ## 🧰 Get the tool
 
 <Aside variant="caution">
-This page describes the tool published with the Plumber releases **after v2.18.0**. Update v2
-first, then download the tool of that same release.
+Update v2 to the latest release first, then download the tool of that same release. An older
+tool does not have every command and option of this page: it says `unknown command` or
+`flag provided but not defined`.
 </Aside>
 
 Each v2 release publishes the tool on the
@@ -409,21 +410,81 @@ For `plan` and `apply` alike:
 
 ## 🙈 Dismissed issues
 
-Issues you dismissed in v1 (accepted risks, false positives) are not part of the steps above. A
-helper script of the installation repository, `scripts/v1-dismissals.sh`, dismisses the same
-issues in v2. It ships with the Plumber releases **after v2.18.0**: update v2 first, and check
-that the script is in your installation directory.
+Issues you dismissed in v1 (accepted risks, false positives) are carried by a separate command,
+`v1migrate dismissals`. It finds the same issues in v2 and dismisses them there.
 
-```bash
-./scripts/v1-dismissals.sh export          # v1 database -> ./v1-config.json (read only)
-./scripts/v1-dismissals.sh apply           # dry run: prints the counts, writes dismissals-report.md
-./scripts/v1-dismissals.sh apply --apply   # dismisses the matched issues in v2
-```
+An issue exists in v2 only after a project's pipeline has run Plumber. So this is not done once:
+run it after the window, and again as more of your projects run Plumber. Each run only does what
+is left to do.
 
-- Run `export` **while v1 is still running**, and keep the file.
-- An issue exists in v2 only after its project has run Plumber. Run `apply --apply` again as your
-  projects come onto v2: exit code `4` means some dismissals are still waiting.
-- `./scripts/v1-dismissals.sh --help` lists the options.
+<Steps>
+
+1. **Keep an export that holds the dismissals.** `v1-config.json` must come from the `export.sql`
+   of the release you run. An export made with an older release does not hold the dismissals, and
+   the command says so: export again, while the v1 database is still running. Once you have the
+   file, v1 can be stopped and deleted: the command reads the file, never v1.
+
+2. **See what would happen.** Set `PLUMBER_SESSION` as in [Plan](#-plan), then:
+
+   ```bash
+   ./v1migrate dismissals --in v1-config.json --v2 https://<your_plumber_domain>/api/v1
+   ```
+
+   This writes nothing to v2. It prints one line of counts and writes `dismissals-report.md`.
+   Read the report.
+
+3. **Dismiss:**
+
+   ```bash
+   ./v1migrate dismissals --in v1-config.json --v2 https://<your_plumber_domain>/api/v1 --apply
+   ```
+
+   Safe to run again and safe to interrupt: an issue that is already dismissed is left alone.
+
+4. **Run it again later.** The session cookie lasts 7 days: for each later run, sign in to v2
+   again and copy the fresh cookie.
+
+</Steps>
+
+In v2, the person who ran the command shows as the author of the dismissal, with the date of the
+run. The comment on the issue keeps the v1 author, the v1 date and the v1 reason.
+
+**Results in the report**
+
+| Result | Meaning | What to do |
+|---|---|---|
+| `dismissed` | The same issue is open in v2. It was dismissed (or would be, without `--apply`) | Nothing |
+| `already dismissed` | The issue is already dismissed in v2 | Nothing |
+| `fixed in v2` | v2 shows the issue as fixed, and does not dismiss a fixed issue | Nothing. If it comes back, run the command again |
+| `waiting` | The project has not run Plumber on its default branch yet | Add the Plumber component to the project, let its pipeline run, run the command again |
+| `not found` | The project has run Plumber and v2 has no such issue | Nothing, unless you expected it: then check the project's policies in v2 |
+| `still open in v1` | In v1 the issue was dismissed under one policy and open under another. v2 holds one issue for both and leaves it open | Dismiss it in v2 if you want to |
+| `project not in v2` | v2 knows no project at that path, or it is not the project v1 knew | Sync the project in v2 and run again, or review the issue in v2 |
+| `not carried` | v2 has no issue that can be matched safely. The report gives the reason | Review it in v2 |
+
+The command dismisses an issue only when the project and every identifying field are the same as
+in v1. When in doubt it leaves the issue open.
+
+**Not carried**: issues on an overridden required template or component, issues on a group
+variable, issues of controls v2 does not have (secret detection, required pipeline phases, group
+member quotas), an image whose name holds a CI/CD variable, a mutable tag issue on an image
+pinned by digest, and issues that were "In progress", with their assignees and comments.
+
+**Exit codes of `dismissals`**
+
+| Code | Meaning |
+|---|---|
+| `0` | Nothing is left to do |
+| `4` | Some dismissals wait for projects to run Plumber. Run the command again later |
+| `1` | An error, printed on the terminal. With `--apply`, run the command again: what was already dismissed is left alone |
+
+<Aside variant="info">
+**A helper script.** If your installation directory holds `scripts/v1-dismissals.sh` (it comes
+with the installation repository from the release that includes it), it runs both steps for you:
+`./scripts/v1-dismissals.sh export` reads the v1 database, `./scripts/v1-dismissals.sh apply`
+shows what would be dismissed, and `./scripts/v1-dismissals.sh apply --apply` dismisses.
+`./scripts/v1-dismissals.sh --help` lists its options.
+</Aside>
 
 ## 🏁 After the window
 
@@ -498,8 +559,8 @@ that the script is in your installation directory.
 
 - **Many more portfolios in v2 than in v1, named after group paths**
 
-  You migrated with the tool of v2.18.0 or older, which created one portfolio per group selected
-  on a policy. Run `apply` again with a current tool: it detaches those portfolios from the
+  You migrated with an older release of the tool, which created one portfolio per group selected
+  on a policy. Run `apply` again with the current tool: it detaches those portfolios from the
   policies. It never deletes anything, so delete the portfolios named after a group path by hand
   in v2.
 

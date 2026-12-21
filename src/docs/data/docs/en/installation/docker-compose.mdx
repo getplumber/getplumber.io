@@ -81,7 +81,9 @@ In this order:
 1. **Pre-flight checks.** Docker is running, the Compose plugin is 2.20.2 or later, Git and
    OpenSSL are installed, ports 80 and 443 are free. Then the outbound hosts: Docker Hub,
    `github.com`, `raw.githubusercontent.com` and `gitlab.com`. A host that does not answer is a
-   warning that says what it costs, not a stop.
+   warning that says what it costs, not a stop. If a port is reported in use and a Compose
+   override of yours remaps the published ports, run `./install.sh --no-ports` to skip the port
+   check.
 2. **Image pull, before any question.** If the images cannot be pulled, the installer stops here,
    names the hosts to open and writes nothing. Fix the access (or use a
    [private registry or mirror](#-private-registry-or-mirror)) and run it again.
@@ -101,8 +103,20 @@ In this order:
 
 1. **Plumber domain name**: `<your_plumber_domain>`. The installer checks that it resolves and
    warns you (without stopping) if the DNS record is not in place yet.
-2. **GitLab instance URL**: `<gitlab-url>`, the address of GitLab itself, starting with
-   `https://`. **Double-check it**: it cannot be changed once stored.
+2. **GitLab instance URL**: `<gitlab-url>`, the address of GitLab's home page, starting with
+   `https://`, with its sub-path if it has one. The installer checks it as soon as you type it:
+   it requests `<gitlab-url>/api/v4/version`, where a GitLab answers HTTP 401 with JSON.
+   - It prints `✓ GitLab answers at <gitlab-url>` and goes on.
+   - Otherwise it prints `✗ No GitLab answers at <gitlab-url>/api/v4/version (...)` with what
+     came back (the HTTP status and content type, or the connection error), then asks
+     `Enter the GitLab URL again?`.
+   - Answer `n` only when this host cannot reach GitLab but the Plumber containers can. The
+     installer continues with the URL not verified, and `plumber-bootstrap` checks it again from
+     the backend and refuses a wrong one.
+   - If GitLab presents a certificate this host does not trust (a private CA), the URL is checked
+     again after the custom CA question.
+
+   **Double-check it**: once Plumber has stored it, it cannot be changed.
 3. **Connection scope**: the whole GitLab instance (the OAuth application is created by an
    instance Admin) or one root group (the application is created in that group, and you give its
    exact path, the `full_path` as GitLab shows it, plus a GitLab access token with the `api` scope
@@ -127,7 +141,9 @@ In this order:
    publish it to your CI/CD catalog (see [below](#-plumber-component-in-your-gitlab)). If you
    accept, the installer asks for the target group (its full path from the root) and a token
    from an Owner of that group, used for this run only. Both are checked at once, while you can
-   still correct them.
+   still correct them. The installer then prints the group as GitLab names it (its URL and its
+   full path) and asks `Is this the group you mean?`. Read the URL before you answer `y`: the
+   default answer is no.
 
 Then open `https://<your_plumber_domain>` and sign in with GitLab as a
 [Plumber Admin](/docs/use-plumber/roles-permissions#admin) to finish the setup. If you asked for
@@ -153,10 +169,23 @@ Fix the cause shown above that block, then continue:
 ./install.sh --resume
 ```
 
-`--resume` keeps `.env` and its secrets, pulls the images again, and does what is left. It asks
-again only for what is never stored: the OAuth application, the connection scope and the tokens.
-It first asks whether to configure the GitLab connection in this run: answer no only if a
-previous run printed `GitLab connection configured`.
+`--resume` keeps `.env` and its secrets, pulls the images again, and does what is left.
+
+- It shows the saved GitLab URL: press Enter to keep it, or type the right one. The URL is
+  checked again, and a corrected one replaces `GITLAB_URL` in `.env`.
+- It asks again for what is never stored: the OAuth application, the connection scope and the
+  tokens.
+- It asks whether to configure the GitLab connection in this run: answer no only if a previous
+  run printed `GitLab connection configured`.
+
+**When Plumber cannot be started**, the installer prints `✗ Plumber could not be started.`,
+Docker's last error lines, then the two usual causes:
+
+- **A port is already in use** (`address already in use`, `port is already allocated`):
+  something else on the host holds port 80 or 443. `ss -tlnp` shows what listens. Stop it, or
+  remap the ports in a Compose override named in `COMPOSE_FILE`.
+- **An image cannot be pulled** (the error names a registry, a manifest or a timeout): see
+  [Private registry or mirror](#-private-registry-or-mirror).
 
 <Aside variant="caution">
 Without `--resume`, the installer never touches an existing `.env`. That file holds
@@ -471,68 +500,70 @@ Behind a corporate proxy without a mirror, the daemon needs its own
 [proxy configuration](https://docs.docker.com/engine/daemon/proxy/): a proxy set in your shell is
 not used for pulls.
 
-### Case 2: copy the images to your own registry
+### Case 2: pull from your own registry
+
+The stack then pulls from your registry through a Compose override file. `compose.yml` is not
+changed. Replace `<registry-host>` everywhere: a host, or a host and a path prefix
+(`<registry-host>/<prefix>`), with no trailing slash.
 
 <Steps>
 
-1. List the images of the release you are installing. The script reads them from the Compose
-   files, and needs neither Docker nor a `.env`:
+1. **Copy the images to your registry.** On a machine that reaches Docker Hub and your registry,
+   from a clone of the installation repository at the release you install. Run
+   `docker login <registry-host>` first if the registry needs credentials.
 
    ```bash
    ./scripts/list-images.sh
+   ./scripts/list-images.sh --registry <registry-host> | sh
    ```
 
-2. Copy each image to the same path under your registry, from a machine that reaches both Docker
-   Hub and your registry. Replace `<registry-host>`. Run `docker login <registry-host>` first if
-   your registry needs credentials:
+   The first command prints the list. The second prints a `docker pull`, a `docker tag` and a
+   `docker push` for each image, and `| sh` runs them. An image keeps its path:
+   `docker.io/getplumber/platform-backend:<version>` becomes
+   `<registry-host>/getplumber/platform-backend:<version>`, and `redis:8.4` becomes
+   `<registry-host>/library/redis:8.4`.
+
+   A pull-through cache of Docker Hub serves that same layout and needs no copy: skip this step
+   and give its prefix as the registry.
+
+2. **Write the override**, on the Plumber server (`docker login <registry-host>` first if
+   needed):
 
    ```bash
-   REGISTRY="<registry-host>"
-   for image in $(./scripts/list-images.sh); do
-     target="${REGISTRY}/${image#docker.io/}"
-     docker pull "$image" && docker tag "$image" "$target" && docker push "$target"
-   done
+   ./scripts/list-images.sh --registry <registry-host> --write-override
    ```
 
-3. On the Plumber server, create `compose.override.yml` next to `compose.yml`. Docker Compose
-   reads it automatically. Give every service its image in your registry, **with the tags that
-   step 1 printed**:
+   It writes `compose.registry.yml`, which sets `image:` for every service, and prints the
+   `COMPOSE_FILE` line to use.
 
-   ```yaml title="compose.override.yml"
-   services:
-     frontend:
-       image: <registry-host>/getplumber/platform-frontend:<version>
-     backend:
-       image: <registry-host>/getplumber/platform-backend:<version>
-     redis:
-       image: <registry-host>/library/redis:<tag>
-     postgres:
-       image: <registry-host>/library/postgres:<tag>
-     traefik-le:
-       image: <registry-host>/library/traefik:<tag>
-     traefik-custom-certs:
-       image: <registry-host>/library/traefik:<tag>
-   ```
-
-4. Run the installer. Its image pull step now pulls from your registry:
+3. **Install with the override.** The installer saves the variable to `.env`:
 
    ```bash
-   ./install.sh
+   COMPOSE_FILE=compose.yml:compose.registry.yml ./install.sh
    ```
+
+   On a manual install, add this line to `.env` yourself:
+
+   ```bash title=".env"
+   COMPOSE_FILE='compose.yml:compose.registry.yml'
+   ```
+
+   Compose reads it from `.env` for every command, typed by hand or run by the scripts. To see
+   what will be pulled: `docker compose config --images`.
 
 </Steps>
 
-On every update, the two Plumber images change tag. Before `./scripts/update.sh`: run `git pull`,
-run steps 1 and 2 again, and put the new `<version>` in `compose.override.yml`.
+**On every update**: run step 1 again from a clone at the new release, then `./scripts/update.sh`
+on the server. The script writes the override again after it pulls the repository, because the
+two Plumber image tags change with each release.
 
 <Aside variant="info">
-`scripts/backup.sh` and `scripts/restore.sh` start a PostgreSQL client image with `docker run`,
-outside Compose, so the override file does not apply to them. Make that image available under its
-Docker Hub name once (replace `18` with your PostgreSQL version):
+`scripts/backup.sh` and `scripts/restore.sh` run `postgres:<version>` with `docker run`, outside
+Compose, so the override does not apply to them. Give the server that image name once (replace
+`18` with your PostgreSQL version):
 
 ```bash
-docker pull <registry-host>/library/postgres:18
-docker tag <registry-host>/library/postgres:18 postgres:18
+docker pull <registry-host>/library/postgres:18 && docker tag <registry-host>/library/postgres:18 postgres:18
 ```
 </Aside>
 
