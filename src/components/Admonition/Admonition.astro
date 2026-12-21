@@ -1,7 +1,10 @@
 ---
 /**
- * Blog note banner, same design as the docs Aside: 8px radius, tint fill, 22px icon and a
- * medium title. tip and info are teal, caution amber, danger red.
+ * Article callout (Figma Blog-Article1 White, "Callouts"): an 8px-radius box in two parts, a
+ * header bar (the callout colour at 24%, a 35% stroke, the 18 x 16 pixel warning triangle
+ * and an 18px title in a dark tone of the colour) over the body (the colour at 8%, 16/1.5
+ * grey text). caution is the orange "Warning", tip the green "Tip", info the teal "Note",
+ * danger the red one. On the dark theme the title takes the colour itself.
  */
 import { Icon } from "astro-icon/components";
 
@@ -10,64 +13,95 @@ interface Props {
   title?: string;
 }
 
-const { variant, title } = Astro.props as Props;
+const { variant = "info", title } = Astro.props as Props;
 
-const icon = (() => {
-  switch (variant) {
-    case "tip":
-      return "tabler/bulb";
-    case "caution":
-      return "pixel/warning-diamond";
-    case "danger":
-      return "pixel/fire";
-    case "info":
-      return "pixel/circle-info";
-  }
-})();
+const defaultTitle = { tip: "Tip", caution: "Warning", danger: "Danger", info: "Note" }[variant];
 ---
 
-<div
-  class:list={[
-    "admonition text-foreground rounded-r8 my-6 border px-6 py-4",
-    {
-      "border-accent-20 bg-primary-500/5 admonition-success": variant === "tip",
-      "border-warning/40 bg-warning/5 admonition-warning": variant === "caution",
-      "border-danger-25 bg-danger-5 admonition-error": variant === "danger",
-      "border-accent-20 bg-primary-500/5 admonition-info": variant === "info",
-    },
-  ]}
->
-  <div class="not-content flex items-center gap-3 pb-2">
-    <Icon
-      name={icon}
-      class:list={[
-        "size-[22px] shrink-0",
-        {
-          "text-primary-500": variant === "tip" || variant === "info",
-          "text-warning": variant === "caution",
-          "text-danger-500": variant === "danger",
-        },
-      ]}
-    />
-    <p class="subtitle text-foreground">
-      {title || variant.charAt(0).toUpperCase() + variant.slice(1)}
-    </p>
+<div class:list={["admonition", `admonition--${variant}`]}>
+  <div class="admonition__head not-content">
+    <Icon name="pixel/alert-triangle" class="admonition__icon" aria-hidden="true" />
+    <p class="admonition__title">{title || defaultTitle}</p>
   </div>
-  <slot />
+  <div class="admonition__body">
+    <slot />
+  </div>
 </div>
 
 <style is:global>
-  .admonition > :first-child {
+  .admonition {
+    --admonition-color: #09c3c3;
+    --admonition-title: #005d5d;
+    margin-block: 2rem;
+    color: var(--foreground);
+  }
+  .admonition--caution {
+    --admonition-color: #ff9000;
+    --admonition-title: #a76004;
+  }
+  .admonition--tip {
+    --admonition-color: #35dc6d;
+    --admonition-title: #09762e;
+  }
+  .admonition--danger {
+    --admonition-color: #fb3033;
+    --admonition-title: #a31518;
+  }
+  .dark .admonition {
+    --admonition-title: var(--admonition-color);
+  }
+  .admonition__head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 59px;
+    padding: 1rem 2rem;
+    border: 1px solid color-mix(in srgb, var(--admonition-color) 35%, transparent);
+    border-radius: 8px 8px 0 0;
+    background-color: color-mix(in srgb, var(--admonition-color) 24%, transparent);
+    color: var(--admonition-title);
+  }
+  .admonition__icon {
+    width: 18px;
+    height: 16px;
+    flex: none;
+  }
+  .admonition__title {
+    margin: 0;
+    font-size: 1.125rem;
+    line-height: 1.6;
+    color: inherit;
+  }
+  .admonition__body {
+    padding: 1.5rem 2rem;
+    border: 1px solid color-mix(in srgb, var(--admonition-color) 35%, transparent);
+    border-top: 0;
+    border-radius: 0 0 8px 8px;
+    background-color: color-mix(in srgb, var(--admonition-color) 8%, transparent);
+    color: var(--muted-foreground);
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+  /* the prose rules put 16px between siblings: the two parts touch */
+  .markdown-content .admonition .admonition__body {
     margin-top: 0;
   }
-  .admonition > :nth-child(2) {
+  .admonition__body > :first-child {
     margin-top: 0;
   }
-  .admonition > :last-child {
+  .admonition__body > :last-child {
     margin-bottom: 0;
   }
-  .admonition code {
+  .admonition__body code {
     background-color: var(--color-tint-10);
     border-color: var(--color-tint-25);
+  }
+  @media (max-width: 639px) {
+    .admonition__head {
+      padding-inline: 1.25rem;
+    }
+    .admonition__body {
+      padding: 1.25rem;
+    }
   }
 </style>

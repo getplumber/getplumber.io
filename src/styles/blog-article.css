@@ -1,0 +1,302 @@
+/**
+ * Article prose (Figma Blog-Article1 White, content column 2969:18665, 784px wide): the
+ * blog layout's refinements over markdown-content.css. Unlayered, like code-frames.css,
+ * so the code frame rules below can win over it. `nc` below stands for the usual
+ * :not(:where(.not-content, .not-content *)) guard, which keeps components out.
+ *
+ * Text: 18/1.6 in the muted grey, 16px between blocks. h2 is Inter Medium 32/1.1, 60px
+ * after the previous block and 32px before the next; h3 is 22/1.4, 40px and 24px.
+ */
+.blog-article .markdown-content :is(p, li, dd):not(:where(.not-content, .not-content *)) {
+  font-size: 1.125rem;
+  line-height: 1.6;
+  color: var(--muted-foreground);
+}
+.blog-article .markdown-content :is(h2, h3, h4):not(:where(.not-content, .not-content *)) {
+  scroll-margin-top: 7rem;
+}
+.blog-article .markdown-content h2:not(:where(.not-content, .not-content *)) {
+  font-size: 1.75rem;
+  font-weight: 500;
+  line-height: 1.1;
+}
+.blog-article .markdown-content h3:not(:where(.not-content, .not-content *)) {
+  font-size: 1.375rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+@media (min-width: 768px) {
+  .blog-article .markdown-content h2:not(:where(.not-content, .not-content *)) {
+    font-size: 2rem;
+  }
+}
+.blog-article .markdown-content * + h2:not(:where(.not-content, .not-content *)) {
+  margin-top: 60px;
+}
+.blog-article .markdown-content * + :is(h3, h4):not(:where(.not-content, .not-content *)) {
+  margin-top: 40px;
+}
+.blog-article .markdown-content h2 + *:not(:where(.not-content, .not-content *)) {
+  margin-top: 32px;
+}
+.blog-article .markdown-content h3 + *:not(:where(.not-content, .not-content *)) {
+  margin-top: 24px;
+}
+.blog-article .markdown-content > :first-child {
+  margin-top: 0;
+}
+
+/* links: teal underline (Figma "Sources") */
+.blog-article .markdown-content a:not(:where(.not-content, .not-content *)) {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-decoration-color: var(--color-primary-500);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.blog-article .markdown-content a:not(:where(.not-content, .not-content *)):hover {
+  text-decoration-thickness: 2px;
+}
+
+/* inline code chip: 5% fill, 35% stroke, 8px by 1px of padding, Geist Mono 16. The chip is
+   one box that moves to the next line whole (`gh actions-lock` never splits at its space);
+   only a chip longer than the line breaks inside. */
+.blog-article
+  .markdown-content
+  :not(pre)
+  > code:not(:where(.not-content, .not-content *, .expressive-code *)) {
+  padding: 1px 8px;
+  border: 1px solid var(--stroke-muted);
+  border-radius: 4px;
+  background-color: var(--color-tint-5);
+  font-size: 1rem;
+  color: var(--foreground);
+  display: inline-block;
+  max-width: 100%;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+/* in a table the cell sizes to the chip (the table scrolls sideways), so it never breaks */
+.blog-article .markdown-content table code:not(:where(.not-content, .not-content *)) {
+  max-width: none;
+  white-space: nowrap;
+}
+
+/* lists: rows inset by 32px, 4px of padding each; a 6px square or the number, 16px
+   before the text */
+.blog-article .markdown-content :is(ul, ol):not(:where(.not-content, .not-content *)) {
+  margin: 1rem 0;
+  padding-left: calc(2rem + 22px);
+  list-style: none;
+}
+.blog-article .markdown-content :is(ul, ol) :is(ul, ol):not(:where(.not-content, .not-content *)) {
+  margin: 0;
+  padding-left: 22px;
+}
+.blog-article .markdown-content li:not(:where(.not-content, .not-content *)) {
+  position: relative;
+  margin-top: 0;
+  padding-block: 4px;
+}
+.blog-article
+  .markdown-content
+  ul:not(:where(.not-content, .not-content *))
+  > li:not(:where(.not-content, .not-content *))::before {
+  left: -22px;
+  top: calc(4px + 0.8em - 3px);
+}
+.blog-article .markdown-content ol:not(:where(.not-content, .not-content *)) {
+  counter-reset: article-ol;
+}
+.blog-article .markdown-content ol:not(:where(.not-content, .not-content *)) > li {
+  counter-increment: article-ol;
+}
+.blog-article .markdown-content ol:not(:where(.not-content, .not-content *)) > li::before {
+  content: counter(article-ol) ".";
+  position: absolute;
+  left: -34px;
+  top: 4px;
+  width: 26px;
+  text-align: right;
+  color: var(--muted-foreground);
+}
+
+/* checklist: GFM task lists and the <Checklist> block. 14px teal squares, 18/27 text in
+   the foreground, 8px between rows */
+.blog-article .markdown-content ul.contains-task-list,
+.blog-article .markdown-content .article-checklist ul {
+  padding-left: 28px;
+}
+.blog-article .markdown-content ul.contains-task-list > li,
+.blog-article .markdown-content .article-checklist ul > li {
+  padding-block: 0;
+  line-height: 27.2px;
+  color: var(--foreground);
+}
+.blog-article .markdown-content ul.contains-task-list > li + li,
+.blog-article .markdown-content .article-checklist ul > li + li {
+  margin-top: 8px;
+}
+.blog-article .markdown-content ul.contains-task-list > li::before,
+.blog-article .markdown-content .article-checklist ul > li::before {
+  left: -28px;
+  top: 7px;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--color-primary-500);
+  background-color: rgb(9 195 195 / 0.12);
+}
+.blog-article .markdown-content ul.contains-task-list > li:has(input:checked)::before {
+  background-color: var(--color-primary-500);
+}
+.blog-article .markdown-content .task-list-item input {
+  display: none;
+}
+
+/* quote: 2px teal rule, Regular 24/32 in the foreground */
+.blog-article .markdown-content blockquote:not(:where(.not-content, .not-content *)) {
+  margin-block: 2rem;
+  padding: 4px 0 4px 24px;
+  border-left: 2px solid var(--color-primary-500);
+}
+.blog-article .markdown-content blockquote:not(:where(.not-content, .not-content *)) p {
+  font-size: 1.25rem;
+  font-weight: 400;
+  line-height: 1.3333;
+  color: var(--foreground);
+}
+@media (min-width: 768px) {
+  .blog-article .markdown-content blockquote:not(:where(.not-content, .not-content *)) p {
+    font-size: 1.5rem;
+  }
+}
+
+/* tables: an 8px-radius frame, pixel 18 header in the muted grey, 24px by 16px cells,
+   14/1.4 in the foreground, a rule between rows. Below sm the table scrolls sideways. */
+.blog-article .markdown-content table:not(:where(.not-content *)) {
+  display: block;
+  width: 100%;
+  margin-block: 2rem;
+  overflow-x: auto;
+  border: 1px solid var(--stroke-muted);
+  border-radius: 8px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+@media (min-width: 640px) {
+  .blog-article .markdown-content table:not(:where(.not-content *)) {
+    display: table;
+  }
+}
+.blog-article .markdown-content :is(th, td):not(:where(.not-content, .not-content *)) {
+  padding: 1rem 1.5rem;
+  border: 0;
+  border-top: 1px solid var(--stroke-muted);
+  color: var(--foreground);
+  vertical-align: middle;
+}
+.blog-article .markdown-content thead th:not(:where(.not-content, .not-content *)) {
+  border-top: 0;
+  color: var(--muted-foreground);
+  line-height: 0.6;
+  white-space: nowrap;
+}
+.blog-article .markdown-content tbody:first-child tr:first-child > * {
+  border-top: 0;
+}
+
+.blog-article .markdown-content hr:not(:where(.not-content, .not-content *)) {
+  margin-block: 60px;
+  border-color: var(--stroke-muted);
+}
+
+/* the text starts level with the "On this page" rail: a post that opens on its own <style>
+   (MDX) would otherwise keep the 16px margin of the paragraph after it */
+.blog-article .markdown-content > :is(style, script):first-child + * {
+  margin-top: 0;
+}
+
+/* images and videos in the text: square corners, like the cover */
+.blog-article .markdown-content :is(img, picture, video):not(:where(.not-content, .not-content *)) {
+  margin-block: 2rem;
+  border-radius: 0;
+}
+/* an embedded player fills its ratio box: the 24px margins of markdown-content.css pushed
+   it down and cut its bottom edge */
+.blog-article .markdown-content iframe:not(:where(.not-content, .not-content *)) {
+  margin-block: 0;
+  border-radius: 0;
+}
+
+/* every article component is a block with 32px around it */
+.blog-article .markdown-content .article-block {
+  margin-block: 2rem;
+}
+.blog-article .markdown-content .article-block:first-child {
+  margin-top: 0;
+}
+.blog-article .markdown-content .article-block:last-child {
+  margin-bottom: 0;
+}
+
+/* callout body text is 16/1.5 */
+.blog-article .markdown-content .admonition__body :is(p, li) {
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+/* Code frames: Geist Mono 13 on a 22px line, 16px of padding; the header is a 5% bar with
+   14px by 16px of padding and a mono 13px label; added and removed lines in 10% green and
+   red. */
+.blog-article .markdown-content .expressive-code.expressive-code.expressive-code {
+  --ec-codeFontSize: 0.8125rem;
+  --ec-codeLineHt: 1.7;
+  --ec-codePadBlk: 1rem;
+  --ec-codePadInl: 1rem;
+  margin-block: 2rem;
+
+  .ec-line.ins {
+    --tmLineBgCol: rgb(53 220 109 / 0.1);
+    --tmLineBrdCol: transparent;
+  }
+  .ec-line.del {
+    --tmLineBgCol: rgb(251 48 51 / 0.1);
+    --tmLineBrdCol: transparent;
+  }
+
+  .frame.frame.frame:is(.has-title, .is-terminal) .header {
+    min-height: 0;
+    padding: 1rem 0.875rem;
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    color: var(--muted-foreground);
+  }
+  .frame.frame.frame:is(.has-title, .is-terminal) .copy {
+    top: 0.875rem;
+    inset-inline-end: 0.875rem;
+  }
+}
+
+/* Numbers strip (<Stats>): 24px cells, a 38/1.1 value and an 18px pixel label */
+.blog-article .markdown-content .stats-strip {
+  margin-block: 2rem;
+  border-color: var(--stroke-muted);
+}
+.blog-article .markdown-content .stats-strip__cell {
+  gap: 1rem;
+  padding: 1.5rem;
+  border-color: var(--stroke-muted);
+}
+.blog-article .markdown-content .stats-strip__value {
+  font-size: 2.375rem;
+}
+.blog-article .markdown-content .stats-strip__label {
+  font-size: 1.125rem;
+  line-height: 0.8;
+}
+.blog-article .markdown-content .score-report {
+  margin-block: 2rem;
+}

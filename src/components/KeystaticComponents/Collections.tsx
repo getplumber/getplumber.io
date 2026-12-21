@@ -74,6 +74,12 @@ const Blog = (locale: (typeof locales)[number]) =>
         publicPath: "../",
         validation: { isRequired: true },
       }),
+      showCover: fields.checkbox({
+        label: "Show the hero image as a cover",
+        description:
+          "Displays the hero image full width under the article header. For the monthly articles that have a cover image; leave off otherwise.",
+        defaultValue: false,
+      }),
       categories: fields.array(fields.text({ label: "Category" }), {
         label: "Categories",
         description:

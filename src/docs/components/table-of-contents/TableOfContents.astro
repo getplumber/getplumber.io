@@ -1,7 +1,8 @@
 ---
 /**
  * "On this page" rail (Figma node 2556:6068): pixel label, then one row per heading with
- * a 6px square marker that turns teal for the heading currently in view.
+ * a 6px square marker; the heading in view gets a teal square and underline (redesign of
+ * 2026-12, Docs_White1 node 2969:21024).
  */
 import TocLink from "./TocLink.astro";
 
@@ -14,7 +15,7 @@ const { headings, minHeadingLevel = 2 } = Astro.props as Props;
 ---
 
 <div class="flex flex-col gap-6">
-  <p class="eyebrow text-muted-foreground">On this page</p>
+  <p class="eyebrow text-foreground">On this page</p>
   <nav id="docs-page-toc" class="flex flex-col" aria-label="On this page">
     {headings.map((heading) => (
       <TocLink heading={heading} class="toc-link" minHeadingLevel={minHeadingLevel} />
