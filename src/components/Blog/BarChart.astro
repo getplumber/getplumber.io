@@ -1,0 +1,167 @@
+---
+/**
+ * Horizontal bar chart (Figma Blog-Article1 White, "Charts and graphs"): labels in the
+ * first quarter of the width, teal bars on a 0 to max scale with a grid line and a tick
+ * label every quarter, the value at the end of each bar. Drawn in HTML and CSS, so the
+ * text stays sharp at every width; the numbers are repeated in the "View data" table.
+ * Use in MDX:
+ * <BarChart title="Share of public pipelines" source="Plumber Radar" unit="%"
+ *   data={[{ label: "Pipelines graded", detail: "E", value: 68 }]} />
+ */
+import ChartCard from "./ChartCard.astro";
+
+interface Props {
+  title: string;
+  subtitle?: string;
+  source?: string;
+  note?: string;
+  /** appended to every value: "%", " days"... */
+  unit?: string;
+  /** end of the scale; defaults to 100 for "%", else to the largest value */
+  max?: number;
+  /** headers of the data table */
+  labelHeading?: string;
+  valueHeading?: string;
+  data: { label: string; detail?: string; value: number }[];
+}
+
+const {
+  title,
+  subtitle,
+  source,
+  note,
+  unit = "",
+  data = [],
+  max = unit === "%" ? 100 : Math.max(1, ...data.map((d) => d.value)),
+  labelHeading = "Metric",
+  valueHeading = "Value",
+} = Astro.props;
+
+const format = (value: number) => `${value.toLocaleString("en-US")}${unit}`;
+const ticks = [0, 0.25, 0.5, 0.75, 1];
+const rows = data.map(
+  (d) => [[d.label, d.detail].filter(Boolean).join(" "), format(d.value)] as [string, string],
+);
+---
+
+<ChartCard
+  title={title}
+  subtitle={subtitle}
+  source={source}
+  note={note}
+  columns={[labelHeading, valueHeading]}
+  rows={rows}
+>
+  <div
+    class="article-bars"
+    role="img"
+    aria-label={`${title}. ${rows.map((r) => r.join(": ")).join(", ")}`}
+  >
+    <div class="article-bars__grid" aria-hidden="true">
+      {ticks.map((tick) => (
+        <span style={`left: ${tick * 100}%`}>
+          <i>{format(Math.round(max * tick * 10) / 10)}</i>
+        </span>
+      ))}
+    </div>
+    {data.map((d) => (
+      <div class="article-bars__row" aria-hidden="true">
+        <p class="article-bars__label">
+          <span class="text-foreground">{d.label}</span>
+          {d.detail && <span class="text-muted-foreground">{d.detail}</span>}
+        </p>
+        <div class="article-bars__track">
+          <span
+            class="article-bars__bar"
+            style={`width: ${Math.max(0, Math.min(100, (d.value / max) * 100))}%`}
+          />
+          <span class="article-bars__value">{format(d.value)}</span>
+        </div>
+      </div>
+    ))}
+  </div>
+</ChartCard>
+
+<style is:global>
+  .article-bars {
+    --bars-label: 25%;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+    /* room for the tick labels under the rows; the value of a full bar overflows right */
+    padding: 9px 3.33% 35px 0;
+  }
+  .article-bars__grid {
+    position: absolute;
+    inset: 0 3.33% 0 var(--bars-label);
+  }
+  .article-bars__grid span {
+    position: absolute;
+    top: 0;
+    bottom: 35px;
+    border-left: 1px solid var(--stroke-muted);
+  }
+  .article-bars__grid i {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    translate: -50% 0;
+    font-size: 0.8125rem;
+    font-style: normal;
+    line-height: 1.2;
+    white-space: nowrap;
+    color: #8d9596;
+  }
+  .article-bars__row {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .article-bars__label {
+    display: flex;
+    width: var(--bars-label);
+    flex: none;
+    flex-direction: column;
+    padding-right: 12px;
+    font-size: 0.9375rem;
+    line-height: 1.25;
+  }
+  .article-bars__track {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+    gap: 10px;
+  }
+  .article-bars__bar {
+    height: 37px;
+    flex: none;
+    background-color: var(--color-primary-500);
+  }
+  .article-bars__value {
+    font-size: 1.25rem;
+    line-height: 1.2;
+    white-space: nowrap;
+    color: var(--foreground);
+  }
+  @media (max-width: 639px) {
+    .article-bars {
+      --bars-label: 0%;
+      gap: 16px;
+    }
+    .article-bars__row {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 6px;
+    }
+    .article-bars__label {
+      width: auto;
+      flex-direction: row;
+      gap: 0.35em;
+    }
+    .article-bars__bar {
+      height: 24px;
+    }
+  }
+</style>

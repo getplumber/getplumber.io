@@ -134,7 +134,7 @@ const failed = status === "failed";
             </span>
           </div>
           <div
-            class="flex gap-[3px] rounded-[6px] border px-1.5 py-[3px]"
+            class="rounded-r8 flex gap-[3px] border px-1.5 py-[3px]"
             style="border-color: color-mix(in srgb, var(--grade) var(--score-band-stroke), transparent)"
             aria-hidden="true"
           >
@@ -166,7 +166,7 @@ const failed = status === "failed";
     </div>
 
     {fix && (
-      <p class="stroke-tint bg-tint-10 text-muted-foreground rounded-[10px] border py-4 pr-4 pl-6 text-sm leading-[1.4]">
+      <p class="stroke-tint bg-tint-10 text-muted-foreground rounded-r8 border py-4 pr-4 pl-6 text-sm leading-[1.4]">
         <span class="text-accent-text font-medium">Best fix:</span>{" "}
         <span class="text-foreground">{fix.text}</span>
         {fix.detail && <> ({fix.detail})</>}

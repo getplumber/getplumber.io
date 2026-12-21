@@ -1,12 +1,21 @@
 ---
+/**
+ * Blog article (Figma Blog-Article1 White, node 2969:18531): a 1096px column, 54px under the
+ * navbar. Back link, then the meta row (category and month, a rule under it), the 38px
+ * title, the 18px lead and the author (48px avatar, name, role). Posts flagged `showCover`
+ * (the monthly articles) show their hero image full width under the header. 88px lower the
+ * "On this page" rail (224px, sticky) sits left of the 784px content column. The page closes
+ * on the report and newsletter banners, the related articles and a link to the blog.
+ */
 import Button from "@components/Button/Button.astro";
-import PostCard from "@components/PostCard/PostCard.astro";
+import PostRow from "@components/PostCard/PostRow.astro";
 import TableOfContents from "@components/TableOfContents/TableOfContents.astro";
+import siteData from "@config/en/siteData.json";
 import { getAllPosts } from "@js/blogUtils";
 import { getLocaleFromUrl } from "@js/localeUtils";
-import { formatDate } from "@js/textUtils";
 import { Image } from "astro:assets";
 import { type CollectionEntry, getEntries } from "astro:content";
+import { Icon } from "astro-icon/components";
 
 // main layout
 import BaseLayout from "./BaseLayout.astro";
@@ -17,11 +26,23 @@ interface Props {
 }
 
 const { post, headings } = Astro.props as Props;
-const { title, description, authors, pubDate, updatedDate, heroImage } = post.data;
+const { title, description, authors, pubDate, updatedDate, heroImage, showCover } = post.data;
 
 const currLocale = getLocaleFromUrl(Astro.url);
 const authorsData = await getEntries(authors);
-const authorNames = authorsData.map((author) => author.data.name).join(", ");
+
+// The byline shows people only: when a post lists a person next to a company account
+// (Plumber, R2Devops), the company is dropped. Posts signed by a company alone keep it.
+const COMPANY_AUTHORS = ["plumber", "r2devops"];
+const peopleAuthors = authorsData.filter((author) => !COMPANY_AUTHORS.includes(author.id));
+// Plumber as author is shown with the home page's meta title, without its "Plumber - "
+// prefix (the name is on the line above), instead of its `about` text
+const plumberTagline = siteData.homepageTitle.replace(/^Plumber\s*[-–—]\s*/, "");
+const bylineAuthors = peopleAuthors.length > 0 ? peopleAuthors : authorsData;
+
+// the meta row shows the month only ("NOV 2026"); the full date stays in the datetime
+const formatMonth = (date: Date) =>
+  date.toLocaleDateString("en-US", { timeZone: "UTC", year: "numeric", month: "short" });
 
 // Related posts: most shared categories first, newest first as tiebreaker
 // (internal circulation between posts helps both readers and SEO)
@@ -42,6 +63,11 @@ const relatedPosts = allPosts
   )
   .slice(0, 3)
   .map(({ post: related }) => related);
+
+// the annual report banner links to the report post, and is left out on that post itself
+const REPORT_POST_ID = "state-of-cicd-security-2026";
+const reportPost = allPosts.find((other) => other.id === REPORT_POST_ID);
+const showReportBanner = Boolean(reportPost) && post.id !== REPORT_POST_ID;
 ---
 
 <BaseLayout
@@ -52,97 +78,321 @@ const relatedPosts = allPosts
   authorsData={authorsData}
   postFrontmatter={post.data}
 >
-  <article class="site-container mt-24 mb-24 md:mt-36" data-pagefind-ignore>
-    <div class="grid gap-12 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-[60px]">
-      <!-- main content -->
-      <div class="min-w-0 max-w-[786px]">
-        <!-- header: eyebrow (first category), pixel dates, uppercase title, lead, authors -->
-        <header class="flex max-w-[786px] flex-col gap-6">
-          <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
-            <p class="eyebrow flex items-center gap-2">
-              <span class="eyebrow-dot" aria-hidden="true"></span>
-              {eyebrow}
+  <article
+    class="blog-article site-container pt-[calc(78px+2rem)] pb-24 lg:pt-[132px]"
+    data-pagefind-ignore
+  >
+    <div class="mx-auto max-w-[1096px]">
+      <a href="/blog" class="blog-article__back pixel-label-sm">
+        <Icon name="pixel/chevron" class="blog-article__back-icon rotate-180" aria-hidden="true" />
+        All articles
+      </a>
+
+      <header class="mt-5 flex flex-col">
+        <div class="blog-article__meta">
+          <p class="pixel-label-sm text-foreground flex items-center gap-2 px-2">
+            <span class="bg-foreground size-1.5 flex-none" aria-hidden="true"></span>
+            {eyebrow}
+          </p>
+          <p class="pixel-label-sm text-foreground flex items-center gap-2">
+            <Icon name="pixel/calendar" class="size-[22px] flex-none" aria-hidden="true" />
+            <time datetime={pubDate.toISOString()}>{formatMonth(pubDate)}</time>
+          </p>
+          {updatedDate && (
+            <p class="pixel-label-sm text-muted-foreground">
+              Updated <time datetime={updatedDate.toISOString()}>{formatMonth(updatedDate)}</time>
             </p>
-            <time class="subtitle-pixel text-muted-foreground" datetime={pubDate.toISOString()}>
-              {formatDate(pubDate, currLocale)}
-            </time>
-            {updatedDate && (
-              <time
-                class="subtitle-pixel text-muted-foreground"
-                datetime={updatedDate.toISOString()}
-              >
-                Updated {formatDate(updatedDate, currLocale)}
-              </time>
-            )}
-          </div>
-          <!-- Title rendered here (not in post markdown) so every post has exactly one H1 -->
-          <h1 class="h1 text-foreground uppercase">{title}</h1>
-          <p class="body-lg text-muted-foreground">{description}</p>
-          {authorNames && <p class="text-muted-foreground text-sm">By {authorNames}</p>}
-        </header>
-
-        <div class="mt-14">
-          <!-- hero at top of page on mobile/tablet -->
-          {heroImage && (
-            <div class="card-tint rounded-r8 mb-10 overflow-hidden lg:hidden">
-              <Image
-                src={heroImage}
-                alt={`Cover for ${title}`}
-                width={800}
-                densities={[1, 2]}
-                quality={90}
-                class="w-full object-cover"
-                loading="eager"
-                format="webp"
-              />
-            </div>
           )}
-          <section id="blog-post-content" class="markdown-content">
-            <slot />
-          </section>
-
-          <!-- related posts -->
-          {relatedPosts.length > 0 && (
-            <div class="stroke-tint mt-20 border-t pt-14">
-              <p class="eyebrow text-muted-foreground">Keep reading</p>
-              <h2 class="h2 text-foreground mt-6">Related posts</h2>
-              <div class="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {relatedPosts.map((relatedPost) => (
-                  <PostCard post={relatedPost} />
-                ))}
-              </div>
-            </div>
-          )}
-
-          <!-- button to go back to all posts -->
-          <div class="mt-14 flex">
-            <Button variant="secondary" href="/blog">
-              All posts
-            </Button>
-          </div>
         </div>
-      </div>
+        <!-- Title rendered here (not in post markdown) so every post has exactly one H1 -->
+        <h1 class="blog-article__title text-foreground mt-8">{title}</h1>
+        <p class="text-muted-foreground mt-8 max-w-[1096px] text-lg leading-[1.6]">{description}</p>
 
-      <!-- hero + on this page on desktop -->
-      <aside class="min-w-0" data-pagefind-ignore>
-        {heroImage && (
-          <div class="card-tint rounded-r8 mb-10 hidden overflow-hidden lg:block">
-            <Image
-              src={heroImage}
-              alt={`Cover for ${title}`}
-              width={400}
-              densities={[1, 2]}
-              quality={90}
-              class="w-full object-cover"
-              loading="eager"
-              format="webp"
+        {bylineAuthors.length > 0 && (
+          <ul class="mt-[43px] flex flex-wrap gap-x-10 gap-y-6">
+            {bylineAuthors.map((author) => (
+              <li class="blog-article__author flex items-start gap-4">
+                {author.id === "plumber" ? (
+                  <svg
+                    class="blog-article__logo-avatar size-12 flex-none"
+                    viewBox="0 0 720 720"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <circle class="blog-article__logo-avatar-bg" cx="360" cy="360" r="360" />
+                    <path
+                      d="M560.006 540.743H521.555V406.127H467.723V344.589H560.006V540.743ZM375.403 198.461H375.389V252.307H344.683V375.364L467.618 375.364V413.826L271.517 413.826L271.517 375.364H306.231V202.29H313.866V198.461L179.301 198.461V160L375.403 160V198.461Z"
+                      fill="#9CF3F3"
+                    />
+                    <path
+                      d="M344.642 252.305H313.926V406.132L467.606 406.132V375.358H529.129V536.896H467.606V521.11H278.27V444.639H194.727L194.727 252.305H179.301V190.767L344.642 190.767V252.305Z"
+                      fill="#09C3C3"
+                    />
+                    <path
+                      d="M559.891 560H467.606V529.23H559.891V560ZM190.761 252.302H252.244L252.244 436.949H283.046V467.658L467.604 467.658V529.196H252.277V498.439H221.523V467.719H190.763V467.685H190.722L190.722 252.307H160L160 160H190.761V252.302Z"
+                      fill="#005D5D"
+                    />
+                  </svg>
+                ) : (
+                  <Image
+                    src={author.data.avatar}
+                    alt=""
+                    width={48}
+                    height={48}
+                    densities={[1, 2]}
+                    class="size-12 flex-none rounded-full object-cover"
+                    loading="eager"
+                  />
+                )}
+                <p class="flex flex-col gap-1 text-lg leading-[1.6]">
+                  <span class="text-foreground">{author.data.name}</span>
+                  <span class="text-muted-foreground">
+                    {author.id === "plumber" ? plumberTagline : author.data.about}
+                  </span>
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {showCover && heroImage && (
+          <Image
+            src={heroImage}
+            alt={`Cover for ${title}`}
+            width={1096}
+            densities={[1, 2]}
+            quality={90}
+            class="mt-10 aspect-[2390/1354] w-full object-cover"
+            loading="eager"
+            format="webp"
+          />
+        )}
+      </header>
+
+      <div class="mt-14 grid gap-12 lg:mt-[88px] lg:grid-cols-[224px_minmax(0,784px)] lg:gap-[88px]">
+        <aside class="hidden min-w-0 lg:block" data-pagefind-ignore>
+          <div class="blog-article__rail">
+            <TableOfContents
+              headings={headings}
+              levels={1}
+              headingIcons={post.data.tocHeadingIcons}
             />
           </div>
+        </aside>
+        <section id="blog-post-content" class="markdown-content min-w-0">
+          <slot />
+        </section>
+      </div>
+
+      <footer class="stroke-tint mt-[60px] flex flex-col gap-6 border-t pt-[60px]">
+        {showReportBanner && (
+          <div class="blog-banner">
+            <div class="flex min-w-0 flex-col gap-4">
+              <p class="subtitle-pixel text-muted-foreground flex items-center gap-2">
+                <span class="bg-foreground size-[5px] flex-none" aria-hidden="true"></span>
+                Annual report
+              </p>
+              <p class="text-foreground text-[22px] leading-[1.5]">
+                The State of CI/CD Security 2026
+              </p>
+              <p class="body-sm text-muted-foreground">
+                15k+ public pipelines graded A to E. Read the key findings and download the full
+                report.
+              </p>
+            </div>
+            <Button
+              size="navbar"
+              href={`/blog/${REPORT_POST_ID}`}
+              class="blog-article__cta flex-none"
+            >
+              Go to the report
+            </Button>
+          </div>
         )}
-        <div class="lg:sticky lg:top-[calc(78px+2rem)]">
-          <TableOfContents headings={headings} headingIcons={post.data.tocHeadingIcons} />
+
+        <div class="blog-banner">
+          <div class="flex min-w-0 flex-col gap-4">
+            <p class="subtitle-pixel text-muted-foreground flex items-center gap-2">
+              <span class="bg-foreground size-[5px] flex-none" aria-hidden="true"></span>
+              Newsletter
+            </p>
+            <p class="text-foreground text-[22px] leading-[1.5]">
+              The monthly roundup, in your inbox
+            </p>
+            <p class="body-sm text-muted-foreground">
+              One email a month: incidents, releases and the best CI/CD security reads.
+            </p>
+          </div>
+          <form
+            data-form="newsletter"
+            action="/api/newsletter"
+            method="post"
+            class="flex w-full flex-none flex-col items-start gap-2 md:w-[328px]"
+            novalidate
+          >
+            <label class="sr-only" for="article-newsletter-email">
+              Your email
+            </label>
+            <input
+              id="article-newsletter-email"
+              name="email"
+              type="email"
+              autocomplete="email"
+              required
+              placeholder="Your email"
+              class="blog-banner__input body-sm"
+            />
+            <input
+              type="text"
+              name="website"
+              tabindex="-1"
+              autocomplete="off"
+              class="hidden"
+              aria-hidden="true"
+            />
+            <Button size="navbar" type="submit" class="blog-article__cta">
+              Subscribe
+            </Button>
+            <p data-form-status class="body-sm text-muted-foreground" aria-live="polite"></p>
+          </form>
         </div>
-      </aside>
+
+        {relatedPosts.length > 0 && (
+          <div class="mt-9">
+            <h2 class="eyebrow text-foreground flex items-center gap-2">
+              <span class="bg-foreground size-1.5 flex-none" aria-hidden="true"></span>
+              Related articles
+            </h2>
+            <div class="stroke-tint mt-6 border-t">
+              {relatedPosts.map((relatedPost) => (
+                <PostRow post={relatedPost} compact />
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div class="mt-9 flex justify-end">
+          <Button variant="secondary" size="navbar" href="/blog" class="blog-article__cta-lg">
+            See all articles
+          </Button>
+        </div>
+      </footer>
     </div>
   </article>
 </BaseLayout>
+
+<style>
+  .blog-article__back {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    /* like .link-arrow: 10px of padding, then a 2px accent underline under the chevron and
+       the text, drawn on hover and keyboard focus (designer review of 2026-12-18); its 2px
+       stay reserved so nothing shifts */
+    padding-bottom: 10px;
+    border-bottom: 2px solid transparent;
+    color: var(--muted-foreground);
+    text-decoration: none;
+    transition:
+      color 150ms ease,
+      border-color 200ms ease;
+  }
+  /* the chevron keeps its Figma proportion to the label (5.1 x 9.2 next to 18px text), now
+     20px: 5 x 9 pixels of 1.2px, smaller than the site-wide .chevron (8 x 14.4) */
+  .blog-article__back :global(.blog-article__back-icon) {
+    width: 6px;
+    height: 10.8px;
+    flex: none;
+    shape-rendering: crispEdges;
+  }
+  .blog-article__back:hover,
+  .blog-article__back:focus-visible {
+    border-bottom-color: var(--color-primary-500);
+    color: var(--foreground);
+  }
+  /* banner buttons keep the navbar padding with the 22px label, "See all articles" the 24px
+     one (Figma Blog-Article1 White) */
+  .blog-article :global(.button.blog-article__cta) {
+    font-size: 1.375rem;
+  }
+  .blog-article :global(.button.blog-article__cta-lg) {
+    font-size: 1.5rem;
+  }
+  /* the 48px avatar is centred on the name and the first line under it (two 28.8px lines
+     4px apart), so it stays next to the name when the text under it wraps */
+  .blog-article__author > :global(:first-child) {
+    margin-top: 6.8px;
+  }
+  /* Plumber as author: the favicon mark on a disc, dark in the light theme and light in
+     the dark theme */
+  .blog-article__logo-avatar-bg {
+    fill: #0c0c0c;
+  }
+  :global(.dark) .blog-article__logo-avatar-bg {
+    fill: #f8f8f8;
+  }
+  .blog-article__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem 14px;
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid var(--stroke-muted);
+  }
+  .blog-article__title {
+    font-size: 1.75rem;
+    font-weight: 500;
+    line-height: 1.1;
+    letter-spacing: 0;
+    text-wrap: balance;
+  }
+  @media (min-width: 768px) {
+    .blog-article__title {
+      font-size: 2.375rem;
+    }
+  }
+  /* sticky under the 78px navbar; a long rail scrolls on its own. 3px of padding put the
+     capitals of "On this page" level with those of the first line of the 18px text */
+  .blog-article__rail {
+    padding-top: 3px;
+    position: sticky;
+    top: calc(78px + 2rem);
+    max-height: calc(100vh - 78px - 4rem);
+    overflow-y: auto;
+  }
+  .blog-banner {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    padding: 1.5rem;
+    border: 1px solid var(--note-stroke);
+    background-color: var(--note-fill);
+  }
+  @media (min-width: 768px) {
+    .blog-banner {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: 3rem;
+      padding: 2rem;
+    }
+  }
+  .blog-banner__input {
+    width: 100%;
+    height: 54px;
+    padding-inline: 1rem;
+    border: 1px solid var(--stroke-muted);
+    background: transparent;
+    color: var(--foreground);
+  }
+  .blog-banner__input::placeholder {
+    color: var(--muted-foreground);
+  }
+  .blog-banner__input:focus-visible {
+    outline: 2px solid var(--color-primary-500);
+    outline-offset: 1px;
+  }
+  .blog-banner__input[aria-invalid="true"] {
+    border-color: var(--color-danger-500);
+  }
+</style>

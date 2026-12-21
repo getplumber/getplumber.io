@@ -5,9 +5,9 @@
  * each column (the 10 keyframes of the Figma component); callers can slow it down with
  * --drop-duration. Hidden from assistive tech; the drop stops under prefers-reduced-motion.
  *
- * Each column is a plain 5px box (.pixel-rain) holding the masked visual (.pixel-rain__dots):
- * a mask clips hit testing to the masked box in Chrome, and the hero widens the column's
- * hit area past its 5px with a pseudo-element, which has to sit outside the mask.
+ * Each column is a plain 5px box (.pixel-rain) holding the masked visual (.pixel-rain__dots).
+ * Columns start their drop 0.9s apart by default; the home hero sets the delay to 0 so every
+ * column drops in step (designer review of 2026-12-16).
  */
 interface Props {
   /** horizontal positions, as CSS lengths or percentages of the wrapper width */

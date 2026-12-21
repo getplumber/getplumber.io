@@ -1,0 +1,112 @@
+---
+/**
+ * Frame shared by the article charts (Figma Blog-Article1 White, "Charts and graphs"): a
+ * bordered card with an 18px title, a 14px subtitle, the chart, a 12px source line and a
+ * "View data" disclosure holding the same numbers as a table, for screen readers and for
+ * readers who want the figures.
+ */
+interface Props {
+  title: string;
+  subtitle?: string;
+  source?: string;
+  /** short note at the right of the source line, e.g. the sample size */
+  note?: string;
+  /** headers of the data table */
+  columns: [string, string];
+  rows: [string, string][];
+}
+
+const { title, subtitle, source, note, columns, rows } = Astro.props;
+---
+
+<figure class="not-content article-block article-chart">
+  <figcaption>
+    <p class="text-foreground text-lg leading-[1.3]">{title}</p>
+    {subtitle && <p class="text-muted-foreground pt-1 text-sm leading-[21.6px]">{subtitle}</p>}
+  </figcaption>
+  <div class="pt-[18px]">
+    <slot />
+  </div>
+  {(source || note) && (
+    <div class="article-chart__meta">
+      <span>{source && `Source: ${source}`}</span>
+      <span>{note}</span>
+    </div>
+  )}
+  <details class="article-chart__data">
+    <summary>View data</summary>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">{columns[0]}</th>
+          <th scope="col">{columns[1]}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(([label, value]) => (
+          <tr>
+            <td>{label}</td>
+            <td>{value}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </details>
+</figure>
+
+<style is:global>
+  .article-chart {
+    padding: 22px 20px 16px;
+    border: 1px solid var(--stroke-muted);
+    background-color: var(--background);
+  }
+  .article-chart__meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-top: 12px;
+    font-size: 0.75rem;
+    line-height: 20px;
+    color: #8d9596;
+  }
+  .article-chart__data {
+    padding-top: 10px;
+    font-size: 0.8125rem;
+    line-height: 20.8px;
+  }
+  .article-chart__data summary {
+    display: inline-flex;
+    gap: 6px;
+    cursor: pointer;
+    list-style: none;
+    color: var(--color-primary-600, #09c3c3);
+  }
+  .dark .article-chart__data summary {
+    color: var(--color-primary-500);
+  }
+  .article-chart__data summary::-webkit-details-marker {
+    display: none;
+  }
+  .article-chart__data summary::before {
+    content: "\25B8";
+    transition: rotate 150ms ease;
+  }
+  .article-chart__data[open] summary::before {
+    rotate: 90deg;
+  }
+  .article-chart__data table {
+    width: 100%;
+    margin-top: 8px;
+    border-collapse: collapse;
+    color: var(--muted-foreground);
+  }
+  .article-chart__data :is(th, td) {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--stroke-muted);
+    font-weight: 400;
+    text-align: left;
+  }
+  .article-chart__data :is(th, td):last-child {
+    width: 26%;
+  }
+</style>

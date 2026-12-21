@@ -1,0 +1,45 @@
+---
+/**
+ * Sources (Figma Blog-Article1 White, "Sources"): a rule, a pixel label and a numbered
+ * list in 14px grey with teal-underlined links. Put one numbered list inside.
+ * Use in MDX:
+ * <Sources>
+ * 1. Publisher, [title](https://example.com), date.
+ * </Sources>
+ */
+interface Props {
+  title?: string;
+}
+
+const { title = "Sources" } = Astro.props;
+---
+
+<div class="article-block article-sources">
+  <p class="not-content subtitle-pixel text-muted-foreground">{title}</p>
+  <slot />
+</div>
+
+<style is:global>
+  .article-sources {
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--stroke-muted);
+  }
+  .blog-article .markdown-content .article-sources :is(ol, ul) {
+    margin: 1.25rem 0 0;
+    padding-left: 28px;
+  }
+  .blog-article .markdown-content .article-sources li {
+    padding-block: 2px;
+    font-size: 0.875rem;
+    line-height: 22.4px;
+  }
+  .blog-article .markdown-content .article-sources ol > li::before {
+    left: -28px;
+    top: 2px;
+    width: auto;
+    font-family: inherit;
+    font-size: 0.875rem;
+    line-height: 22.4px;
+    text-align: left;
+  }
+</style>
