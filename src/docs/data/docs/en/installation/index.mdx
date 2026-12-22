@@ -62,6 +62,9 @@ Everything is published from the
 [getplumber/plumber-platform](https://github.com/getplumber/plumber-platform) repository: the
 Compose stack, the installer, the update, backup and restore scripts, and the Helm chart.
 
+Coming from a self-managed Plumber v1? Install v2 first, then follow
+[Migrate from Plumber v1](/docs/installation/migrate-from-v1).
+
 ## Infrastructure
 
 A Plumber Platform install is made of four components:
@@ -111,6 +114,56 @@ split the frontend and the API across two hostnames.
 - Users must be able to reach the Plumber server on TCP ports 80 and 443
 - The Plumber server must be able to reach your GitLab instance
 - The installation requires write access to the DNS zone of the domain you pick for Plumber
+- The outbound hosts of the table below must be open, over HTTPS (TCP port 443)
+
+## 🌐 Network access
+
+On a network that filters outbound traffic, open these hosts **before** you start. Each line
+names who makes the connection: the Plumber server, your GitLab runners, or your browser.
+
+**From the Plumber server**
+
+| Host | Needed for | Required |
+|---|---|---|
+| Your GitLab instance | Sign-in, the project inventory, every API call. It is called from inside the backend container | Always |
+| `registry-1.docker.io`, `auth.docker.io`, `production.cloudflare.docker.com` | Pulling the container images from Docker Hub. The connection is made by the Docker daemon (or by your cluster nodes on Kubernetes), not by your shell | Always, unless you use a [private registry or a mirror](/docs/installation/docker-compose#-private-registry-or-mirror) |
+| `github.com` | Cloning the [installation repository](https://github.com/getplumber/plumber-platform), and `./scripts/update.sh`, which pulls it | Docker Compose |
+| `getplumber.github.io`, `github.com`, `release-assets.githubusercontent.com` | The Helm chart: the repository index is on the first host, the chart package is a release file of the installation repository, which GitHub serves from the third. Needed where `helm` runs | Kubernetes |
+| `raw.githubusercontent.com` | The one-line `curl` install, and the daily update check made by the backend | Optional |
+| `gitlab.com` | Only the optional [copy of the Plumber component](/docs/installation/docker-compose#-plumber-component-in-your-gitlab): it is cloned from `https://gitlab.com/getplumber/plumber.git` by the machine that runs the script | Optional |
+
+To turn the update check off, set
+[`PLUMBER_UPDATE_CHECK_URL`](/docs/installation/reference#update-check) to `off`:
+`raw.githubusercontent.com` is then needed for nothing but the one-line install.
+
+**From your GitLab runners**
+
+| Host | Needed for |
+|---|---|
+| The Plumber server (your Plumber domain, port 443) | Pipelines push their results to the Platform |
+| Docker Hub (the three hosts above) | The Plumber component's job runs the `getplumber/plumber` image. Set the component's `image` input to use a copy in your own registry |
+| `registry.gitlab.com` | Only when you publish a copy of the component: its release pipeline pulls `registry.gitlab.com/gitlab-org/release-cli` |
+
+**From your browser**
+
+| Host | Needed for |
+|---|---|
+| The Plumber server (ports 80 and 443) | The Plumber interface |
+| Your GitLab instance | Sign-in: Plumber redirects you to GitLab and back |
+
+<Aside variant="caution">
+**Corporate proxy or registry mirror.** When an image pull fails, look at the Docker daemon
+first. Images are pulled by the daemon, so a proxy set in your shell (`HTTPS_PROXY`) does not
+apply to it: the daemon needs its own
+[proxy configuration](https://docs.docker.com/engine/daemon/proxy/). If your company provides a
+registry mirror, check that the daemon is configured with it (`docker info` lists it under
+`Registry Mirrors`). With no access to Docker Hub at all, use the
+[private registry or mirror](/docs/installation/docker-compose#-private-registry-or-mirror)
+procedure.
+</Aside>
+
+The Docker Compose installer checks the server-side hosts itself and says what a missing one
+costs (see [what the installer does](/docs/installation/docker-compose#what-the-installer-does)).
 
 ## GitLab OAuth application
 
@@ -129,8 +182,15 @@ on the whole instance (`Admin > Applications`) or in the root group you want to 
 The application id and secret, the GitLab access token, SMTP and the licence are **stored
 encrypted in the Platform database**, never in `.env` or in a values file. `plumber-bootstrap`
 stores the OAuth credentials during the install; the access token, SMTP and the licence are set
-later in Settings as an Admin. Each installation method has its own invocation;
-it refuses an instance that is already configured, so running it again is safe.
+later in Settings as an Admin. Each installation method has its own invocation.
+
+Before it stores anything, `plumber-bootstrap` checks that a GitLab instance answers at the URL
+you give it. It configures an instance **once**: a second run is refused and changes nothing.
+
+<Aside variant="caution">
+**Double-check the GitLab URL.** Once stored, the base URL cannot be changed by
+`plumber-bootstrap`. With a wrong URL nobody can sign in to correct it in Settings.
+</Aside>
 
 The setup is finished by a **Plumber Admin**: a GitLab instance Admin when Plumber is connected to
 the whole instance, a user who is at least Maintainer of the root group when it is connected to a
