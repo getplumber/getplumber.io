@@ -13,7 +13,8 @@ on:
 
 permissions:
   contents: read
-  # The deploy step posts the preview URL back on the branch's pull request.
+  # Opens the pull request of a Keystatic branch and posts the preview URL on
+  # the branch's pull request.
   pull-requests: write
 
 # One preview deploy per branch: a newer push supersedes (cancels) the
@@ -28,6 +29,35 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # Keystatic saves through the GitHub API (committer "web-flow") on blog/*
+      # branches and cannot open a pull request itself, so open one on the
+      # first save. Branches pushed with git keep their hand-written pull
+      # request. Needs the repository setting "Allow GitHub Actions to create
+      # and approve pull requests"; without it this step warns and the deploy
+      # goes on. A pull request opened with the workflow token does not start
+      # the pull_request checks: they run from the next save.
+      - name: Open a pull request for a Keystatic branch
+        if: startsWith(github.ref_name, 'blog/') && github.event.head_commit.committer.username == 'web-flow'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          pr="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$pr" ]; then
+            echo "Pull request #$pr is already open for $BRANCH."
+            exit 0
+          fi
+          ahead="$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$BRANCH" --jq '.ahead_by')"
+          if [ "$ahead" = "0" ]; then
+            echo "$BRANCH has no commit ahead of main yet, nothing to open."
+            exit 0
+          fi
+          slug="${BRANCH#blog/}"
+          title="feat(blog): ${slug//-/ }"
+          body="$(printf 'Opened automatically on the first Keystatic save on `%s`, by %s.\n\nThe preview link is posted below on every save. Drafts are not in the preview: untick **Draft** to see the post there.' "$BRANCH" "$GITHUB_ACTOR")"
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" --title "$title" --body "$body" \
+            || echo "::warning::Could not open a pull request for $BRANCH. Check that GitHub Actions may create pull requests in the repository settings."
+
       - name: Checkout code
         uses: actions/checkout@v7.0.1
         with:
@@ -64,9 +94,12 @@ jobs:
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Preview deployment: $url" >> "$GITHUB_STEP_SUMMARY"
 
-      # Surface the preview URL on the pull request (one comment per PR, updated
-      # on every push). The workflow runs on push, so a PR opened long after the
-      # push gets its URL on the next push only.
+      # Surface the preview URL on the pull request: one comment per PR, posted
+      # again on every push. Each deploy has its own URL, and a comment edited in
+      # place stays under the first commit and notifies nobody, so the link looks
+      # stale. The new comment is posted first, then the older ones are deleted,
+      # so the PR is never left without a link. The workflow runs on push, so a
+      # PR opened by hand long after the push gets its URL on the next push only.
       - name: Post the preview URL on the pull request
         if: steps.deploy.outputs.url != ''
         env:
@@ -82,10 +115,10 @@ jobs:
           fi
           marker="<!-- deploy-preview-url -->"
           body="$(printf '%s\n**Preview deployment** for %s: %s' "$marker" "${SHA:0:7}" "$PREVIEW_URL")"
-          existing="$(gh api "repos/$GITHUB_REPOSITORY/issues/$pr/comments" --paginate \
-            --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -n 1)"
-          if [ -n "$existing" ]; then
-            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" -f body="$body" > /dev/null
-          else
-            gh pr comment "$pr" --repo "$GITHUB_REPOSITORY" --body "$body"
-          fi
+          previous="$(gh api "repos/$GITHUB_REPOSITORY/issues/$pr/comments" --paginate \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\") | select(.body | startswith(\"$marker\")) | .id")"
+          gh pr comment "$pr" --repo "$GITHUB_REPOSITORY" --body "$body"
+          for id in $previous; do
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/comments/$id" \
+              || echo "::warning::Could not delete the previous preview comment $id."
+          done

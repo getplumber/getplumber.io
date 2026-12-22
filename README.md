@@ -881,7 +881,7 @@ After adding a locale, translate content by:
 1. Open Keystatic, then **Blog (EN)** > **Add**. In production, first create a branch: the name is prefixed with `blog/`, because `main` only accepts pull requests.
 2. Fill in the fields and write the body. Type `/` on an empty line or use the **+** menu to insert an Admonition, Aside, Steps, Button, Original author or Release versions block.
 3. Locally, preview at `http://localhost:4321/blog/<slug>` (drafts included), then commit on a branch and open a pull request.
-4. In production, save, then open the pull request from Keystatic. The **Deploy Preview** workflow comments the preview URL on the next push; drafts are not in it, so untick **Draft** to see the post there.
+4. In production, save: the **Deploy Preview** workflow opens the pull request on the first save of a `blog/*` branch and comments the preview URL on every save. Drafts are not in the preview, so untick **Draft** to see the post there. The checks of that pull request start from the second save.
 5. Give the pull request a `feat(blog): ...` title (it becomes the squash commit semantic-release reads) and merge to publish.
 
 Posts holding imports, raw HTML or `{expressions}` (customer stories, research reports...) do not open in Keystatic: edit their MDX directly.
@@ -916,7 +916,7 @@ The site is hosted on Vercel and deployed by the two deploy workflows in `.githu
 
 ### Preview deployments
 
-`preview.yaml` runs on every push to a branch other than `main` (Dependabot branches excluded, since bot-triggered runs get no secrets). It pulls the preview environment, runs `vercel build`, deploys with `vercel deploy --prebuilt`, and posts the preview URL as a single comment on the branch's open pull request (updated on every push). A newer push cancels the in-flight preview deploy of the same branch.
+`preview.yaml` runs on every push to a branch other than `main` (Dependabot branches excluded, since bot-triggered runs get no secrets). It pulls the preview environment, runs `vercel build`, deploys with `vercel deploy --prebuilt`, and posts the preview URL as a single comment on the branch's open pull request (posted again on every push, so it follows the latest commit). A newer push cancels the in-flight preview deploy of the same branch. For a `blog/*` branch saved from Keystatic with no open pull request, it first opens one; this needs **Allow GitHub Actions to create and approve pull requests** in the repository's Actions settings.
 
 ### Production deployments
 
