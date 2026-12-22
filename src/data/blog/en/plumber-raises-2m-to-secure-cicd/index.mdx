@@ -1,0 +1,56 @@
+---
+title: We raised $2M to stop attacks that come through code you didn’t change
+description: >-
+  Plumber raises $2M in seed funding led by OVNI Capital to prevent software
+  supply chain attacks and secure CI/CD pipelines against mutable dependencies.
+draft: false
+authors:
+  - aurelien_coget
+pubDate: 2026-12-21
+heroImage: ../plumber-raises-2m-to-secure-cicd/heroImage.jpg
+showCover: true
+categories:
+  - News
+---
+In January 2026, we pushed code for a client. The pipeline that ran it was hacked through a dependency that had changed, and a secret leaked. We hadn’t touched the pipeline, but we got the blame, and our client lost a lot of money.
+
+No one should get hacked through their software supply chain. Thomas Boni and I are building Plumber to make sure of it, and last week we announced that Plumber has raised $2M in a seed round led by [OVNI Capital](https://ovni.capital). It is our first equity financing.
+
+## The code you trust can change without you
+
+Every pipeline pulls in actions, images and packages written by someone else. Many are referenced by a version tag, a version range or “latest”, and whatever sits behind that name can be swapped at any time.
+
+In March, attackers [rewrote 75 of 76 version tags](https://thehackernews.com/2026/03/trivy-security-scanner-github-actions.html) of the GitHub Action for Trivy, a widely used security scanner. Pipelines that called it ran credential-stealing code before the normal scan. Cloud, deploy and API keys live in the pipeline, so the attackers walked away with them.
+
+This kind of exposure is common:
+
+- [Plumber Radar](https://getplumber.io/radar) found that one in three of 111,000+ open-source projects is vulnerable to attacks through third-party code that can be swapped without anyone noticing.
+- In Plumber’s analysis of 500 public repositories from 277 Y Combinator startups, 58% use mutable third-party GitHub Actions tags.
+- In the same repositories, AI agents signed nearly 25% of pipeline changes in Q3 2026. In 2024 they signed none.
+
+## What Plumber does about it
+
+Plumber trusts nothing that changes. Our first product is a CI/CD security posture management platform. It grades every pipeline from A to E and opens the pull request that fixes what it finds. Your team reviews it and merges.
+
+- [**Plumber Radar**](https://getplumber.io/radar) grades any open-source project on GitHub, so you know which third parties you can trust.
+- [**Plumber Scanner**](https://github.com/getplumber/plumber) is open source and scores your own pipelines.
+- [**Plumber Agent**](https://github.com/apps/plumber-agent) is the zero-trust agent that fixes them.
+- **Plumber Control Plane** tracks every pipeline in the company, with drift alerts and audit-ready reports.
+
+## What we’ll do with the money
+
+Half goes to the product: the AI agent, the rule-based engine that checks each change the agent proposes, and our open-source work. The other half goes to US sales, a partner program and the developer community. We are also opening an office in San Francisco.
+
+Pipeline security has no shared standard yet, and we intend to build it. Our checks are open source, so anyone can verify a grade. CI/CD is where we start, and mutable dependencies across the rest of the stack are where we want to go next.
+
+Thomas Renaudin, a Partner at OVNI who invests in cybersecurity and deep tech, joins our board. He sits alongside Thomas, me and our independent director Marc Verstaen, Docker’s former head of products.
+
+> “AI lets anyone ship a product in a weekend, and nobody can yet tell which of them is safe to run. Plumber is building that answer: an agent that fixes pipelines before attackers get in, and a score that could do for software what credit ratings did for lending. We backed them because they lived the problem, and because they moved to San Francisco to solve it where this market will be decided."
+>
+> Augustin Sayer, General Partner at OVNI Capital
+
+## Check a project you depend on
+
+Pick an open-source project your team relies on and [look up its grade on Plumber Radar](https://getplumber.io/radar). If you’d like to talk about your own pipelines, [write to us](https://getplumber.io/contact).
+
+*Plumber announced the round on December 17, 2026. Read the [official press release](https://www.accessnewswire.com/newsroom/en/computers-technology-and-internet/this-years-biggest-supply-chain-attacks-came-through-code-that-ch-1554637).*
