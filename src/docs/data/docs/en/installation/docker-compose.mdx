@@ -628,14 +628,16 @@ taken before the update.
    docker compose up -d
    ```
 
-5. Restore the backup taken before the update
+5. Stop the application, restore the backup taken before the update, start again
    ```bash
+   docker compose stop backend frontend
    ./scripts/restore.sh 18 backups/<backup-file>.tar.gz
+   docker compose up -d
    ```
-   `restore.sh` stops the backend and the frontend while it restores the database and starts
-   them again afterwards. If your `restore.sh` is older and reports `deadlock detected`, stop
-   them yourself first with `docker compose stop backend frontend`, run the restore again, then
-   `docker compose up -d`.
+   Stop the backend and the frontend yourself here: after step 2 the scripts on disk are those
+   of the previous version, and an older `restore.sh` does not stop them. A restore that runs
+   while the backend applies its schema fails with `deadlock detected` and leaves the database
+   half restored; if that happened, run the three commands above again.
 
 </Steps>
 
