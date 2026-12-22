@@ -401,9 +401,16 @@ docker compose up -d
 
 <Aside variant="danger">
 `docker volume rm plumber_postgres-data` deletes the whole Plumber database. Do it only on a
-fresh install with nothing to keep. Keep `.env`: it is still valid. With an external PostgreSQL,
-drop and recreate the Plumber database instead.
+fresh install with nothing to keep. With an external PostgreSQL, drop and recreate the Plumber
+database instead.
 </Aside>
+
+Keep `.env`: its secrets are still valid. If the wrong URL was typed in the installer,
+`GITLAB_URL` in `.env` is wrong too: run `./install.sh --resume` after the commands above. It
+asks for the URL again, corrects `.env` and configures the connection.
+
+A `plumber-bootstrap` run right after `docker compose up -d` prints a line saying it waits for
+the database schema, then succeeds. That is expected.
 
 #### Step 8: First login
 
@@ -607,6 +614,7 @@ taken before the update.
    ```bash
    git checkout <previous-version-tag>
    ```
+   Git prints a "detached HEAD" notice, which is expected.
 
 3. With the bundled PostgreSQL, remove the migrated database. Its content comes back from the
    backup in step 5
@@ -624,6 +632,10 @@ taken before the update.
    ```bash
    ./scripts/restore.sh 18 backups/<backup-file>.tar.gz
    ```
+   `restore.sh` stops the backend and the frontend while it restores the database and starts
+   them again afterwards. If your `restore.sh` is older and reports `deadlock detected`, stop
+   them yourself first with `docker compose stop backend frontend`, run the restore again, then
+   `docker compose up -d`.
 
 </Steps>
 
@@ -702,6 +714,11 @@ To restore a backup on a fresh system:
    ```
    An S3 URL (`s3://bucket-name/folder/backup-file.tar.gz`) works too, followed by the endpoint,
    region and credentials.
+
+   `restore.sh` stops the backend and the frontend while it restores the database and starts
+   them again afterwards. If your `restore.sh` is older and reports `deadlock detected`, stop
+   them yourself first with `docker compose stop backend frontend`, run the restore again, then
+   `docker compose up -d`.
 
 </Steps>
 
