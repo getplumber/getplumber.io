@@ -33,6 +33,7 @@ Every control of the Plumber CLI, grouped by what it analyzes, as on the [Issues
 | `CTRL-713` | [`githubActionMustComeFromAuthorizedSources`](#githubactionmustcomefromauthorizedsources) | on | 713 |
 | `CTRL-702` | [`actionsMustNotBeArchived`](#actionsmustnotbearchived) | on | 702 |
 | `CTRL-707` | [`actionRefsMustExistUpstream`](#actionrefsmustexistupstream) | on | 707 |
+| `CTRL-718` | [`workflowLockfileMustListReferences`](#workflowlockfilemustlistreferences) | on | 718 |
 | `CTRL-703` | [`actionsMustNotCarryKnownCVEs`](#actionsmustnotcarryknowncves) | on | 703 |
 | `CTRL-714` | [`actionsMustNotExecuteMutableRemoteCode`](#actionsmustnotexecutemutableremotecode) | on | 714, 715, 716 |
 | `CTRL-705` | [`untrustedTriggersMustNotWriteCache`](#untrustedtriggersmustnotwritecache) | on | 705 |
@@ -418,7 +419,7 @@ Flags a third-party action referenced by a tag or branch instead of a full commi
 
 A tag backed by an immutable GitHub release counts as pinned: such a tag can never be moved or deleted. Only the exact released tag qualifies (`@v4.2.1`, not the floating `@v4`). Plumber reads the release through the GitHub API, so the exemption needs a token (`gh auth login`, `GH_TOKEN` or `PLUMBER_METADATA_TOKEN`). Without one, or when the release cannot be read, the reference is reported.
 
-A [workflow dependency lockfile](/docs/use-plumber/issues/ISSUE-701?p=github#how-to-fix-github) also counts: when the analyzed branch commits `.github/workflows/actions.lock`, the runner executes the commits it records, so the steps of the repository's own jobs are accepted. Reusable-workflow calls are not in the lockfile schema and still need a commit SHA or an immutable release tag. There is nothing to configure.
+A [workflow dependency lockfile](/docs/use-plumber/issues/ISSUE-701?p=github#how-to-fix-github) also counts: when the analyzed branch commits `.github/workflows/actions.lock`, the runner executes the commits it records for the workflows it lists. A step is accepted when the lockfile lists its workflow under `workflows:` with the step's reference, and `dependencies:` has an entry for it. GitHub applies the lockfile per workflow file, so the steps of a workflow it does not list are still reported. Reusable-workflow calls are not in the lockfile schema and still need a commit SHA or an immutable release tag. There is nothing to configure.
 
 | Field | Default | Description |
 |---|---|---|
@@ -432,6 +433,15 @@ github:
       enabled: true
       trustedOwners: [actions, github, myorg]
 ```
+
+### workflowLockfileMustListReferences
+
+<div class="not-content mt-1 mb-5 flex flex-wrap items-center gap-1.5">
+  <Badge text="CTRL-718" variant="info" />
+  <Badge text="On by default" variant="tip" />
+</div>
+
+Flags a remote action that a workflow listed in `.github/workflows/actions.lock` uses, directly or through a `./` or `$/` composite of the repository, and that the workflow's entry does not list. The runner refuses such a run at startup, or fails the composite's step when it runs. Raises [ISSUE-718](/docs/use-plumber/issues/ISSUE-718?p=github) (medium). Plumber reads the files only, with no API call. No field beyond `enabled`.
 
 ### githubActionMustComeFromAuthorizedSources
 

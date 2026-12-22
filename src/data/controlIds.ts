@@ -220,6 +220,10 @@ export const controlIds: Record<string, { id: string; name: string }> = {
     id: "CTRL-714",
     name: "Actions must not execute mutable remote code",
   },
+  workflowLockfileMustListReferences: {
+    id: "CTRL-718",
+    name: "Workflow lockfile must list every reference",
+  },
   workflowsMustDeclarePermissions: { id: "CTRL-801", name: "Workflows must declare permissions" },
   workflowMustNotUseDangerousTriggers: {
     id: "CTRL-802",

@@ -100,7 +100,16 @@ provider response. Nothing is filled in from a default.
 | same repository, no outsider | the condition proves an outsider never reaches the job | no path; the finding is priced Low with a note |
 | unknown | the condition compares something Plumber cannot evaluate | kept, one tier down, marked unverified |
 
-A reusable workflow's job takes the weakest gate of its callers.
+A reusable workflow's job takes the weakest gate of its callers. A job that runs
+only after several jobs whose own conditions keep the outsider out takes the
+strongest of their gates, whatever the order of its `needs`.
+
+A condition on the repository's own name or owner (`github.repository ==
+'my-org/my-repo'`, `github.repository_owner == 'my-org'`) is no gate: both name
+the base repository on every run, a fork's pull request included. A comparison
+with another repository's name is false for this repository, so the job never
+runs. When Plumber does not know the repository's path, the comparison stays
+unknown.
 
 **What does it hold and change?**
 
@@ -109,7 +118,10 @@ A reusable workflow's job takes the weakest gate of its callers.
   `secrets: inherit` means every secret of the repository.
 - The job token, from its declared `permissions`. A job without a block carries the
   repository default; Plumber reads its real scopes from a run log or a bot-authored
-  release when it can, and otherwise keeps it as an assumption.
+  release when it can, and otherwise keeps it as an assumption. The logs come from
+  the default branch's `push`, `schedule` and `workflow_dispatch` runs, listed by
+  event, so a stream of fork pull request runs does not hide them. The situation
+  line of the report says what the token can do and how it was read.
 - What the job changes: a publish, a deploy, a release, a write to the repository.
 
 **Does it run at all?** A job whose workflow is disabled, whose repository has
