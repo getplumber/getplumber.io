@@ -118,7 +118,7 @@ and always move together: leave `front.tag` and `backend.tag` out of your values
    ```yaml
    platform:
      baseUrl: https://plumber.mydomain.com    # public origin, also the OIDC audience
-     gitlabUrl: https://gitlab.mydomain.com
+     gitlabUrl: <gitlab-url>
      existingSecret: plumber-secrets          # key tokenEncryptionKey
 
    ingress:
@@ -308,9 +308,12 @@ and always move together: leave `front.tag` and `backend.tag` out of your values
 
    ```sh
    kubectl exec -n plumber deploy/plumber-backend -- /usr/local/bin/plumber-bootstrap \
-     -base-url https://gitlab.mydomain.com -client-id <application-id> \
+     -base-url <gitlab-url> -client-id <application-id> \
      -client-secret <secret> -scope instance
    ```
+
+   Replace `<gitlab-url>` with the address of GitLab itself, starting with `https://`, brackets
+   included.
 
    To connect a single root group, add `-scope group -root-group <path>` and
    `-token <gitlab-access-token>`, a token that is Maintainer or above on that group:
@@ -341,11 +344,12 @@ and always move together: leave `front.tag` and `backend.tag` out of your values
    ```yaml
    bootstrap:
      enabled: true
-     gitlabUrl: https://gitlab.mydomain.com
+     gitlabUrl: <gitlab-url>
      clientId: <application-id>
      scope: instance                          # or group, with rootGroup
      rootGroup: ''
      existingSecret: plumber-bootstrap        # key clientSecret, plus token for a group
+     skipUrlCheck: false                      # true only if the backend cannot reach GitLab yet
    ```
 
    The Job waits for the backend `/readyz`, and the backend's first boot runs the database
@@ -361,8 +365,29 @@ and always move together: leave `front.tag` and `backend.tag` out of your values
    failed while the Job is still waiting for the backend.
    </Aside>
 
-   Leaving the Job enabled is safe: like the command, it refuses an instance that is already
-   configured. Check it with `kubectl logs -n plumber job/plumber-plumber-platform-bootstrap`.
+   The Job is a post-install hook: it runs once, with `helm install`, and not on upgrades. Check
+   it with `kubectl logs -n plumber job/plumber-plumber-platform-bootstrap`.
+
+   **The URL check and `bootstrap.skipUrlCheck`.** Before it stores anything, `plumber-bootstrap`
+   (the command and the Job alike) waits for the backend to create the database schema, then
+   sends one request with no credential to `<gitlab-url>/api/v4/version` and stops unless a
+   GitLab instance answers. With the Job, a mistyped `bootstrap.gitlabUrl` therefore fails the
+   Job, and the release with it (a post-install hook is not retried), instead of being stored.
+
+   | Value | Default | Meaning |
+   |---|---|---|
+   | `bootstrap.skipUrlCheck` | `false` | `true` makes the Job pass `-skip-url-check`: the URL is stored **unchecked**. Set it only when the backend cannot reach GitLab at install time (the network path is opened later) and you are sure of the URL. Leave it `false` whenever GitLab is reachable |
+
+   With the manual command, add `-skip-url-check` for the same effect.
+
+   <Aside variant="danger">
+   **Double-check the GitLab URL.** Once stored, the base URL cannot be changed by
+   `plumber-bootstrap`, and a second run is refused: it names the stored base URL and touches
+   nothing. With a wrong URL nobody can sign in to correct it in Settings. On an install that
+   holds no data yet, the way back is an empty database and the bootstrap again. The three refusal
+   messages are explained in the
+   [Docker Compose guide](/docs/installation/docker-compose#step-7-configure-the-gitlab-connection).
+   </Aside>
 
 7. ### 👤 First login
 
@@ -378,10 +403,12 @@ and always move together: leave `front.tag` and `backend.tag` out of your values
    ```sh
    git clone https://github.com/getplumber/plumber-platform.git plumber-platform
    cd plumber-platform
-   ./scripts/component-update.sh --gitlab-url https://gitlab.mydomain.com --project my-group/plumber
+   ./scripts/component-update.sh --gitlab-url <gitlab-url> --project <group-full-path>/plumber
    ```
 
-   The script asks for the Owner token. What it needs and what to set in Plumber afterwards:
+   The first run creates the project, every later run updates it. The script asks for the token
+   of an Owner of the group, and the machine must reach `gitlab.com`. What it needs and what to
+   set in Plumber afterwards:
    [Docker Compose guide](/docs/installation/docker-compose#-plumber-component-in-your-gitlab).
    After each Plumber update, [refresh the copy](/docs/installation/component-update).
 
@@ -398,7 +425,7 @@ This example runs in a Kubernetes cluster using:
 ```yaml
 platform:
   baseUrl: "https://plumber.mydomain.com"
-  gitlabUrl: "https://gitlab.mydomain.com"
+  gitlabUrl: "<gitlab-url>"
   existingSecret: "plumber-secrets"
   # updateCheckUrl: "off"          # air-gapped installs
   config:
@@ -457,7 +484,7 @@ redis:
 
 bootstrap:
   enabled: true
-  gitlabUrl: "https://gitlab.mydomain.com"
+  gitlabUrl: "<gitlab-url>"
   clientId: "REDACTED"
   scope: instance
   existingSecret: "plumber-bootstrap"
@@ -514,6 +541,8 @@ Scale the single backend vertically (`backend.resources`, `PLUMBER_DB_MAX_OPEN_C
 </Steps>
 
 <Aside variant="caution">
-Upgrades are sequential and additive: the backend migrates the database on boot. To roll back,
-roll the images back to the previous version. **Never run a database downgrade.**
+Upgrades are sequential and additive: the backend migrates the database on boot. Back up the
+database before each upgrade. Rolling the images back is **not** a rollback: an older image
+refuses to start on a newer database schema. To roll back, restore the database backup taken
+before the upgrade, then install the previous chart version. **Never run a database downgrade.**
 </Aside>
