@@ -1,26 +1,195 @@
 ---
 title: Migrate from Plumber v1
 seoTitle: Migrate a self-managed Plumber v1 instance to v2
-description: Carry your policies, portfolios, assignments, authorized groups and licence from a self-managed Plumber v1 to the Plumber Platform (v2) with the v1migrate tool.
+description: Migrate a self-managed Plumber v1 to the Plumber Platform (v2), step by step, with the v1migrate tool. Policies, portfolios, assignments, authorized groups, licence and dismissed issues.
 sidebar:
   order: 6
   label: Migrate from v1
 ---
 
-This page moves the configuration of a self-managed **Plumber v1** to the **Plumber Platform
-(v2)**. Your team runs it, on your infrastructure: Plumber never needs access to your database or
-your servers. Plan about one hour, plus the switch window.
+Move a self-managed **Plumber v1** to the **Plumber Platform (v2)**: your policies, portfolios,
+assignments, authorized groups, licence, and the issues you dismissed. Not the analysis history:
+v2 fills itself as your pipelines run.
 
-The work is done by one tool, `v1migrate`, in four steps:
+One tool does it, `v1migrate`. Your team runs it, on your servers. It reads v1 and never writes
+to it. Plan about one hour, plus a short window where v1 is stopped.
 
-| Step | Command | Writes to |
-|---|---|---|
-| Export | `psql ... -f export.sql` | A file, `v1-config.json`. Reads v1, never writes to it |
-| Plan | `./v1migrate plan` | A report, `migration-report.md`. Nothing in v2 |
-| Apply | `./v1migrate apply` | v2, after you confirm |
-| Verify | `./v1migrate verify` | Nothing |
+- **In a hurry?** Follow [the steps](#-migrate-step-by-step), top to bottom.
+- **Want to know exactly what happens?** Read [the details](#-details) below the steps.
+- **Something failed?** Go to [Troubleshooting](#-troubleshooting).
 
-## 📦 What carries over, what does not
+## 🚀 Migrate, step by step
+
+Run every command as written, replacing only what is between `<` and `>`. Each step says what you
+should see. If you see something else, stop and open the linked detail.
+
+### Before you start
+
+Check these five points. Do not start if one is missing.
+
+- **v1 is version 2.43.0 or later.** Older: upgrade v1 first.
+- **v2 is installed, on its latest release, and connected to GitLab**: the GitLab access token
+  is set in v2 and the first sync has finished. With Docker Compose, v2 is on a different
+  host than v1. See the [installation guide](/docs/installation).
+- **v2 shows a valid licence** in `Settings`. If not, read
+  [the licence rule](#the-licence-rule) before step 4.
+- **You can sign in to v2 as a [Plumber Admin](/docs/use-plumber/roles-permissions#admin).**
+- **You have a Linux server that reaches both the v1 database and v2 over HTTPS**, with
+  `psql` and `curl`. Another setup (macOS, ARM, no GitHub access, two machines, no `psql`):
+  see [Get the tool](#-get-the-tool) and [Export from v1](#-export-from-v1).
+
+### 1. Download the tool
+
+Replace `<v2-version>` with the version of your v2. To find it, run
+`grep platform-backend compose.yml` in the v2 installation directory: it is what follows the last
+`:`, and it starts with `v2.`
+
+```bash
+mkdir -p ~/plumber-migration && cd ~/plumber-migration
+VERSION="<v2-version>"
+ASSET="v1migrate-linux-amd64"
+BASE="https://github.com/getplumber/plumber-platform/releases/download/${VERSION}"
+curl -fLO "${BASE}/${ASSET}"
+curl -fLO "${BASE}/export.sql"
+curl -fLO "${BASE}/v1migrate-checksums.txt"
+grep " ${ASSET}$" v1migrate-checksums.txt | sha256sum -c -
+grep ' export.sql$' v1migrate-checksums.txt | sha256sum -c -
+mv "${ASSET}" v1migrate
+chmod +x v1migrate
+./v1migrate version
+```
+
+**You should see** `OK` twice, then the version of your v2.
+
+### 2. Export v1
+
+Replace the five values with those of v1's `.env` (the `JOBS_DB_*` variables):
+
+```bash
+cd ~/plumber-migration
+export V1_DATABASE_URL='postgres://<v1-db-user>:<v1-db-password>@<v1-db-host>:<v1-db-port>/<v1-db-name>'
+```
+
+Then paste these two lines together:
+
+```bash
+psql "$V1_DATABASE_URL" --no-psqlrc -tAq -v ON_ERROR_STOP=1 -f export.sql > v1-config.json || echo "STOP: the export failed, read the error just above"
+{ python3 -m json.tool v1-config.json || jq -e . v1-config.json; } > /dev/null 2>&1 && echo "export OK: $(pwd)/v1-config.json" || echo "STOP: v1-config.json is empty or not valid JSON, do not go on"
+```
+
+**You should see** `export OK`. On a `STOP`, see [Troubleshooting](#-troubleshooting).
+
+### 3. Give the tool your v2 session
+
+1. Sign in to v2 in your browser as a Plumber Admin.
+2. Open the browser developer tools, **Application** (or **Storage**) tab, **Cookies**, and copy
+   the value of `plumber_session`.
+3. Run this line, paste the value, press Enter (nothing is displayed, that is expected):
+
+```bash
+read -rs -p "plumber_session cookie: " PLUMBER_SESSION; echo; export PLUMBER_SESSION
+```
+
+### 4. Plan (nothing is written)
+
+```bash
+./v1migrate plan --in v1-config.json --v2 https://<your_plumber_domain>/api/v1
+```
+
+**You should see** a summary like this one, and a new file `migration-report.md`:
+
+```text
+Summary (the report has the detail):
+  in the v1 export:          5 policies, 2 portfolios
+  written to v2, policies:   5 created, 0 replaced by name
+  written to v2, portfolios: 2 created, 0 replaced by name
+  NOT carried:
+    group selections not migrated: 77
+    policies assigned to nothing:  1
+    objects refused:               0
+    controls dropped:              3
+    projects not found in v2:      4
+```
+
+Check three things before going on:
+
+- The two `written to v2` lines count what the first line counts.
+- `replaced by name` above 0 means v2 already has a policy or portfolio with that name, and
+  `apply` will overwrite it. See
+  [what an existing v2 configuration keeps and loses](#what-an-existing-v2-configuration-keeps-and-loses).
+- No line under `NOT carried` surprises you. If one does, [read the report](#read-the-report).
+
+### 5. Stop v1 and export one last time
+
+In the v1 installation directory (on Kubernetes, see [Apply](#-apply)):
+
+```bash
+docker compose stop frontend backend worker
+```
+
+<Aside variant="danger">
+Never run `docker compose down -v` in the v1 directory: it deletes the v1 database.
+</Aside>
+
+Then **run step 2 and step 4 again**. This last export is the final one: nothing can change in v1
+any more. Keep `v1-config.json`, you need it again in step 8.
+
+### 6. Apply
+
+```bash
+cd ~/plumber-migration
+./v1migrate apply --in v1-config.json --v2 https://<your_plumber_domain>/api/v1
+```
+
+It prints the summary again and asks `Apply this to ...? [y/N]`. Type `y`, press Enter.
+
+**You should see** a line starting with `apply:`, and no error.
+
+### 7. Verify
+
+```bash
+./v1migrate verify --in v1-config.json --v2 https://<your_plumber_domain>/api/v1
+```
+
+**You should see** `verify: v2 matches the plan`.
+
+Your configuration is now in v2. Every migrated policy is in report mode: nothing blocks a
+pipeline yet.
+
+### 8. Carry the issues you dismissed in v1
+
+First look, without writing anything:
+
+```bash
+./v1migrate dismissals --in v1-config.json --v2 https://<your_plumber_domain>/api/v1
+```
+
+Then do it:
+
+```bash
+./v1migrate dismissals --in v1-config.json --v2 https://<your_plumber_domain>/api/v1 --apply
+```
+
+**You should see** one line of counts, such as `8 dismissed, ... 4 waiting, ...`, and a file
+`dismissals-report.md`.
+
+`waiting` is normal: an issue exists in v2 only after its project has run Plumber. **Run the same
+command again** every time more projects have run Plumber, until nothing waits. It is safe to
+repeat. After 7 days your session has expired: do step 3 again first.
+
+### 9. Finish
+
+- Add the Plumber component to your pipelines. This is what fills v2.
+- Set up in v2 what the tool does not carry: the [Do by hand in v2](#do-by-hand-in-v2) list.
+- Switch a policy to blocking when you are ready.
+- Retire v1 when you are comfortable. `v1-config.json` is all step 8 needs: it works after v1 is
+  gone.
+
+## 📚 Details
+
+Everything below is reference. You do not need it to follow the steps above.
+
+### 📦 What carries over, what does not
 
 **Carried**
 
@@ -63,7 +232,7 @@ missing bound at all. A migrated policy with an empty bound is therefore more pe
 was in v1. Check the migrated bounds in the report.
 </Aside>
 
-### Do by hand in v2
+#### Do by hand in v2
 
 The tool carries nothing else. The report ends with this same list. Set these up in v2 yourself:
 
@@ -74,7 +243,7 @@ The tool carries nothing else. The report ends with this same list. Set these up
 - **User access beyond the authorized groups**: grant anything else in `Settings > Authorization`
 - **The Plumber component in your pipelines**: this is what fills v2
 
-## ✅ Prerequisites
+### ✅ Prerequisites in detail
 
 1. **Plumber v1 2.43.0 or later.** On an older v1, upgrade v1 first: its database does not hold
    what the export reads.
@@ -92,7 +261,7 @@ The tool carries nothing else. The report ends with this same list. Set these up
      `.env` (Docker Compose) or in its Kubernetes secret.
    - Or the licence file we sent you.
 
-### What an existing v2 configuration keeps and loses
+#### What an existing v2 configuration keeps and loses
 
 The tool does **not** need an empty v2. Do not reset or reinstall a v2 you have already
 configured.
@@ -108,7 +277,7 @@ configured.
 Nothing is ever deleted. The report marks each object that will be replaced with
 `EXISTS IN v2, WILL BE REPLACED`.
 
-## 🧰 Get the tool
+### 🧰 Get the tool
 
 <Aside variant="caution">
 Update v2 to the latest release first, then download the tool of that same release. An older
@@ -143,68 +312,23 @@ uname -sm
 The tool needs HTTPS access to your v2. The export needs access to the v1 database. They can run
 on two different machines: copy `v1-config.json` from one to the other.
 
-<Tabs defaultValue="direct">
-<TabsList>
-  <TabsTrigger value="direct" class="text-base font-bold py-2.5 px-5">The server reaches GitHub</TabsTrigger>
-  <TabsTrigger value="offline" class="text-base font-bold py-2.5 px-5">The server has no GitHub access</TabsTrigger>
-</TabsList>
-<TabsContent value="direct">
-
-Replace `<v2-version>` with the version you installed (for example the tag printed by
-`grep platform-backend compose.yml` in the v2 installation directory) and `<asset>` with the file
-name from the table above:
+**The server has no GitHub access.** Download the three files on a workstation, from the
+[release page](https://github.com/getplumber/plumber-platform/releases) of the release you
+installed. Take the tool for the **server's** system, not the workstation's. Copy them over,
+then run the last five lines of [step 1](#1-download-the-tool) on the server, from the first
+`grep`, with `ASSET` set to the file name:
 
 ```bash
-mkdir -p ~/plumber-migration && cd ~/plumber-migration
-VERSION="<v2-version>"
-ASSET="<asset>"
-BASE="https://github.com/getplumber/plumber-platform/releases/download/${VERSION}"
-curl -fLO "${BASE}/${ASSET}"
-curl -fLO "${BASE}/export.sql"
-curl -fLO "${BASE}/v1migrate-checksums.txt"
+ssh <user>@<server> 'mkdir -p ~/plumber-migration'
+scp <asset> export.sql v1migrate-checksums.txt <user>@<server>:plumber-migration/
 ```
 
-The download needs `github.com` and `release-assets.githubusercontent.com`, the host GitHub
-serves release files from.
+**Hosts the download needs**: `github.com` and `release-assets.githubusercontent.com`, the host
+GitHub serves release files from.
 
-</TabsContent>
-<TabsContent value="offline">
+**On macOS**, use `shasum -a 256 -c -` in place of `sha256sum -c -`.
 
-1. On a workstation with internet access, open the
-   [release page](https://github.com/getplumber/plumber-platform/releases), find the release you
-   installed, and download the three files. Take the tool for the **server's** system, not the
-   workstation's.
-2. Copy them to the server:
-
-   ```bash
-   ssh <user>@<server> 'mkdir -p ~/plumber-migration'
-   scp <asset> export.sql v1migrate-checksums.txt <user>@<server>:plumber-migration/
-   ```
-
-3. On the server:
-
-   ```bash
-   cd ~/plumber-migration
-   ASSET="<asset>"
-   ```
-
-</TabsContent>
-</Tabs>
-
-Then, in both cases, check the files, name the tool `v1migrate` and make it executable:
-
-```bash
-grep " ${ASSET}$" v1migrate-checksums.txt | sha256sum -c -
-grep ' export.sql$' v1migrate-checksums.txt | sha256sum -c -
-mv "${ASSET}" v1migrate
-chmod +x v1migrate
-./v1migrate version
-```
-
-Both checks must print `OK`. On macOS, use `shasum -a 256 -c -` in place of `sha256sum -c -`.
-`./v1migrate version` prints the release the tool came from: it must be the version of your v2.
-
-## 📤 Export from v1
+### 📤 Export from v1
 
 The export reads v1 and never writes to it. Run it on a host that reaches the v1 database, **from
 a directory your own user can write to**, such as `~/plumber-migration`. Do not run it from the v1
@@ -221,23 +345,9 @@ It never holds the value of a CI/CD variable, nor a detected secret: the query e
 list of fields, and secret detection issues are only counted. Treat the file as internal all the
 same, since it names people and repeats what they wrote.
 
-Set the URL of the v1 database. The values are the `JOBS_DB_*` variables of v1's `.env`:
-
-```bash
-cd ~/plumber-migration
-export V1_DATABASE_URL='postgres://<v1-db-user>:<v1-db-password>@<v1-db-host>:<v1-db-port>/<v1-db-name>'
-```
-
-Then paste these two lines together:
-
-```bash
-psql "$V1_DATABASE_URL" --no-psqlrc -tAq -v ON_ERROR_STOP=1 -f export.sql > v1-config.json || echo "STOP: the export failed, read the error just above"
-{ python3 -m json.tool v1-config.json || jq -e . v1-config.json; } > /dev/null 2>&1 && echo "export OK: $(pwd)/v1-config.json" || echo "STOP: v1-config.json is empty or not valid JSON, do not go on"
-```
-
-The second line checks that the file is non-empty, valid JSON, with `python3` or with `jq`.
-**Go on only after `export OK`.** A failed export leaves an empty `v1-config.json` behind, so the
-file existing proves nothing. On a `STOP`, fix what the error names and run both lines again.
+The second line of [step 2](#2-export-v1) checks that the file is non-empty, valid JSON, with
+`python3` or with `jq`. A failed export leaves an empty `v1-config.json` behind, so the file
+existing proves nothing. On a `STOP`, fix what the error names and run both lines again.
 
 <details>
 <summary><strong>No <code>psql</code> on the host (v1 on Docker Compose)</strong></summary>
@@ -250,72 +360,40 @@ on the host, in the current directory:
 docker compose --project-directory <v1-install-directory> exec -T postgres psql -U <v1-db-user> -d <v1-db-name> --no-psqlrc -tAq -v ON_ERROR_STOP=1 < export.sql > v1-config.json || echo "STOP: the export failed, read the error just above"
 ```
 
-Then run the check line above.
+Then run the check line of [step 2](#2-export-v1).
 
 </details>
 
 `v1-config.json` is plain JSON: open it and review everything it contains. It holds your v1
 configuration, so keep it out of shared directories.
 
-## 🔍 Plan
+### 🔍 Plan
 
 `plan` writes nothing to v2. Run it as often as you like.
 
-<Steps>
+**Carrying the v1 licence.** Only if v2 holds no valid licence and you carry the v1 one, set the
+v1 secret key before `plan` and `apply`, the same way as the session:
 
-1. Sign in to v2 in your browser as a Plumber Admin.
-
-2. Copy the value of the `plumber_session` cookie: browser developer tools, **Application** (or
-   **Storage**) tab, **Cookies**. It is valid as long as your session.
-
-3. Set the session. The `read` line keeps the value out of your shell history: paste it and
-   press Enter.
-
-   ```bash
-   read -rs -p "plumber_session cookie: " PLUMBER_SESSION; echo; export PLUMBER_SESSION
-   ```
-
-4. Only if v2 holds no valid licence and you carry the v1 one, set the v1 secret key the same
-   way:
-
-   ```bash
-   read -rs -p "v1 SECRET_KEY: " V1_SECRET_KEY; echo; export V1_SECRET_KEY
-   ```
-
-   To use the licence file we sent you instead, do not set `V1_SECRET_KEY`: add
-   `--licence-file <path-to-licence-file>` to the `plan` and `apply` commands.
-
-5. Run the plan:
-
-   ```bash
-   ./v1migrate plan --in v1-config.json --v2 https://<your_plumber_domain>/api/v1
-   ```
-
-</Steps>
-
-### Read the summary
-
-`plan` prints a summary on your terminal (`apply` prints the same one before it writes). It sets
-what the export holds against what will be written, and counts what is not carried:
-
-```text
-Summary (the report has the detail):
-  in the v1 export:          5 policies, 2 portfolios
-  written to v2, policies:   5 created, 0 replaced by name
-  written to v2, portfolios: 2 created, 0 replaced by name
-  NOT carried:
-    group selections not migrated: 77
-    policies assigned to nothing:  1
-    objects refused:               0
-    controls dropped:              3
-    projects not found in v2:      4
+```bash
+read -rs -p "v1 SECRET_KEY: " V1_SECRET_KEY; echo; export V1_SECRET_KEY
 ```
 
-The two sides must tell the same story. **Stop and read the report** if more policies or
-portfolios are written than the export holds, or if a count under `NOT carried` is one you did
-not expect.
+To use the licence file we sent you instead, do not set `V1_SECRET_KEY`: add
+`--licence-file <path-to-licence-file>` to the `plan` and `apply` commands. See
+[the licence rule](#the-licence-rule).
 
-### Read the report
+**The session.** The `read` line of [step 3](#3-give-the-tool-your-v2-session) keeps the cookie
+out of your shell history. The session lasts 7 days.
+
+#### Read the summary
+
+`plan` prints a summary on your terminal, shown in [step 4](#4-plan-nothing-is-written). `apply`
+prints the same one before it writes. It sets what the export holds against what will be
+written, and counts what is not carried. The two sides must tell the same story: stop and read
+the report if more policies or portfolios are written than the export holds, or if a count under
+`NOT carried` is one you did not expect.
+
+#### Read the report
 
 `plan` writes `migration-report.md` in the current directory. Look for these markers:
 
@@ -331,45 +409,17 @@ not expect.
 The report also lists each renamed or translated field, each dropped control with its reason,
 what happens to the licence, and the [Do by hand in v2](#do-by-hand-in-v2) list.
 
-## 🚚 Apply
+### 🚚 Apply
 
 Do the switch in one window.
 
-<Steps>
-
-1. **Stop the v1 applications and keep its database running.** v1 and v2 do not run side by
-   side, and v1 stays restartable until you retire it. In the v1 directory:
-
-   ```bash
-   docker compose stop frontend backend worker
-   ```
-
-   On Kubernetes, scale the `plumber-front`, `plumber-backend` and `plumber-worker` deployments
-   to zero.
-
-   <Aside variant="danger">
-   Never run `docker compose down -v` in the v1 directory: it deletes the v1 database volume.
-   </Aside>
-
-2. **Export again and plan again**, with the same commands. The first export is stale by any
-   change made in v1 since. The one taken after the stop is final. The new report should match
-   the one you reviewed.
-
-3. **Apply:**
-
-   ```bash
-   ./v1migrate apply --in v1-config.json --v2 https://<your_plumber_domain>/api/v1
-   ```
-
-   `apply` prints the summary again, then asks:
-
-   ```text
-   Apply this to https://<your_plumber_domain>/api/v1? [y/N]
-   ```
-
-   It writes only on `y` or `yes`. Any other answer writes nothing and exits with code 5.
-
-</Steps>
+- **Why v1 is stopped first.** v1 and v2 do not run side by side. Stopping only the applications
+  keeps the v1 database running, so v1 stays restartable until you retire it. On Kubernetes,
+  scale the `plumber-front`, `plumber-backend` and `plumber-worker` deployments to zero.
+- **Why you export and plan again.** The first export is stale by any change made in v1 since.
+  The one taken after the stop is final. The new report should match the one you reviewed.
+- **The question.** `apply` writes only on `y` or `yes`. Any other answer writes nothing and
+  exits with code 5.
 
 **In a script.** Where there is no terminal to ask on (a script, a CI job, a pipe), `apply`
 refuses with exit code 5 and writes nothing, unless you add `--yes`, which skips the question:
@@ -384,7 +434,7 @@ portfolios, the assignments and the authorized groups.
 **Safe to run again.** An object that already exists under the same name is updated, never
 duplicated.
 
-### The licence rule
+#### The licence rule
 
 - **v2 holds a valid licence: it is kept**, and yours is not written. `plan` already told you so:
 
@@ -403,16 +453,12 @@ duplicated.
 If v2 refuses the licence (an expired v1 licence is the usual cause), nothing else has been
 written. Run again with `--licence-file` and the renewed licence we issued.
 
-## 🔎 Verify
+### 🔎 Verify
 
-```bash
-./v1migrate verify --in v1-config.json --v2 https://<your_plumber_domain>/api/v1
-```
+`verify` reads v2 and compares it with the plan. Anything that differs is listed line by line,
+and the command exits with code 1.
 
-The expected output is `verify: v2 matches the plan`. Anything else is listed line by line, and
-the command exits with code 1.
-
-## 🔢 Exit codes
+### 🔢 Exit codes
 
 For `plan` and `apply` alike:
 
@@ -424,7 +470,7 @@ For `plan` and `apply` alike:
 | `3` | v2's project inventory is empty: the first GitLab sync has not finished | Wait for the sync, run again. Do not reset v2 |
 | `5` | `apply` was not confirmed. Nothing was written | Answer `y`, or add `--yes` in a script |
 
-## 🙈 Dismissed issues
+### 🙈 Dismissed issues
 
 Issues you dismissed in v1 (accepted risks, false positives) are carried by a separate command,
 `v1migrate dismissals`. It finds the same issues in v2 and dismisses them there.
@@ -433,34 +479,15 @@ An issue exists in v2 only after a project's pipeline has run Plumber. So this i
 run it after the window, and again as more of your projects run Plumber. Each run only does what
 is left to do.
 
-<Steps>
+**The export must hold the dismissals.** `v1-config.json` must come from the `export.sql` of
+the release you run. An export made with an older release does not hold them, and the command
+says so: export again, while the v1 database is still running. Once you have the file, v1 can be
+stopped and deleted: the command reads the file, never v1.
 
-1. **Keep an export that holds the dismissals.** `v1-config.json` must come from the `export.sql`
-   of the release you run. An export made with an older release does not hold the dismissals, and
-   the command says so: export again, while the v1 database is still running. Once you have the
-   file, v1 can be stopped and deleted: the command reads the file, never v1.
-
-2. **See what would happen.** Set `PLUMBER_SESSION` as in [Plan](#-plan), then:
-
-   ```bash
-   ./v1migrate dismissals --in v1-config.json --v2 https://<your_plumber_domain>/api/v1
-   ```
-
-   This writes nothing to v2. It prints one line of counts and writes `dismissals-report.md`.
-   Read the report.
-
-3. **Dismiss:**
-
-   ```bash
-   ./v1migrate dismissals --in v1-config.json --v2 https://<your_plumber_domain>/api/v1 --apply
-   ```
-
-   Safe to run again and safe to interrupt: an issue that is already dismissed is left alone.
-
-4. **Run it again later.** The session cookie lasts 7 days: for each later run, sign in to v2
-   again and copy the fresh cookie.
-
-</Steps>
+**Without `--apply`** the command writes nothing to v2: it prints one line of counts and writes
+`dismissals-report.md`. **With `--apply`** it is safe to run again and safe to interrupt: an
+issue that is already dismissed is left alone. The session cookie lasts 7 days: for each later
+run, sign in to v2 again and copy the fresh cookie.
 
 In v2, the person who ran the command shows as the author of the dismissal, with the date of the
 run. The comment on the issue keeps the v1 author, the v1 date and the v1 reason, for example:
@@ -524,14 +551,6 @@ shows what would be dismissed, and `./scripts/v1-dismissals.sh apply --apply` di
   installation (`--compose-dir`). On a host shared with other users, prefer `--compose-dir`: a
   database URL, password included, shows in the process list while the export runs.
 </Aside>
-
-## 🏁 After the window
-
-- Every migrated policy is in **report mode**: nothing blocks a pipeline on day one. Switch a
-  policy to blocking in v2 when you are ready.
-- Go through the [Do by hand in v2](#do-by-hand-in-v2) list.
-- Add the Plumber component to your pipelines. This is what fills v2.
-- Retire v1 when you are comfortable.
 
 ## 🧯 Troubleshooting
 
