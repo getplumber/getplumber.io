@@ -210,6 +210,17 @@ The export reads v1 and never writes to it. Run it on a host that reaches the v1
 a directory your own user can write to**, such as `~/plumber-migration`. Do not run it from the v1
 installation directory if root owns it.
 
+**What the export file holds.** Your v1 configuration (policies, portfolios, assignments,
+authorized groups, the encrypted licence) and, for the [dismissed issues](#-dismissed-issues)
+step, one entry per dismissed issue:
+
+- what identifies the issue: the job, the image, the variable name, the branch;
+- the GitLab username of the person who dismissed it, the date, and the reason they typed.
+
+It never holds the value of a CI/CD variable, nor a detected secret: the query exports a fixed
+list of fields, and secret detection issues are only counted. Treat the file as internal all the
+same, since it names people and repeats what they wrote.
+
 Set the URL of the v1 database. The values are the `JOBS_DB_*` variables of v1's `.env`:
 
 ```bash
@@ -452,7 +463,16 @@ is left to do.
 </Steps>
 
 In v2, the person who ran the command shows as the author of the dismissal, with the date of the
-run. The comment on the issue keeps the v1 author, the v1 date and the v1 reason.
+run. The comment on the issue keeps the v1 author, the v1 date and the v1 reason, for example:
+
+```text
+Dismissed in Plumber v1 by alice on 2026-03-04: accepted until Q1
+```
+
+A reason longer than 1024 bytes, the limit of a v2 comment, is cut.
+
+The report `dismissals-report.md` repeats the usernames and the reasons. It is written readable
+by its owner only (mode `600`).
 
 **Results in the report**
 
@@ -462,13 +482,22 @@ run. The comment on the issue keeps the v1 author, the v1 date and the v1 reason
 | `already dismissed` | The issue is already dismissed in v2 | Nothing |
 | `fixed in v2` | v2 shows the issue as fixed, and does not dismiss a fixed issue | Nothing. If it comes back, run the command again |
 | `waiting` | The project has not run Plumber on its default branch yet | Add the Plumber component to the project, let its pipeline run, run the command again |
-| `not found` | The project has run Plumber and v2 has no such issue | Nothing, unless you expected it: then check the project's policies in v2 |
+| `not found` | The project has run Plumber and v2 has no such issue | Nothing, unless you expected it: then check the project's policies in v2, and see the known limit below |
 | `still open in v1` | In v1 the issue was dismissed under one policy and open under another. v2 holds one issue for both and leaves it open | Dismiss it in v2 if you want to |
-| `project not in v2` | v2 knows no project at that path, or it is not the project v1 knew | Sync the project in v2 and run again, or review the issue in v2 |
+| `project not in v2` | v2 knows no project at that path, or it is not the project v1 knew | Sync the project in v2 and run again. For a renamed, moved or recreated project, dismiss the issue by hand in v2 |
 | `not carried` | v2 has no issue that can be matched safely. The report gives the reason | Review it in v2 |
 
 The command dismisses an issue only when the project and every identifying field are the same as
 in v1. When in doubt it leaves the issue open.
+
+**A renamed, moved or recreated project is not carried.** A project is matched on its path and on
+its GitLab project id, both. A project renamed or moved after the export, or deleted and created
+again at the same path, reads `project not in v2`, and its issues are left open on purpose.
+Dismiss them by hand in v2.
+
+**Known limit: project member quota.** A dismissal of a project member quota issue can read
+`not found` although the issue is open in v2, on projects whose latest run changed the field the
+match relies on. Nothing is dismissed by mistake. Dismiss that issue by hand in v2.
 
 **Not carried**: issues on an overridden required template or component, issues on a group
 variable, issues of controls v2 does not have (secret detection, required pipeline phases, group
@@ -489,6 +518,11 @@ with the installation repository from the release that includes it), it runs bot
 `./scripts/v1-dismissals.sh export` reads the v1 database, `./scripts/v1-dismissals.sh apply`
 shows what would be dismissed, and `./scripts/v1-dismissals.sh apply --apply` dismisses.
 `./scripts/v1-dismissals.sh --help` lists its options.
+
+- `export` downloads nothing: the query ships with the script (`scripts/v1-export.sql`).
+- It takes the v1 database either as a URL or as the directory of the v1 Docker Compose
+  installation (`--compose-dir`). On a host shared with other users, prefer `--compose-dir`: a
+  database URL, password included, shows in the process list while the export runs.
 </Aside>
 
 ## 🏁 After the window
