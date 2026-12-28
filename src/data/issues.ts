@@ -349,6 +349,20 @@ export const controlCatalog: Record<
         "Reduces risk of unauthorized or insecure code changes.",
     },
   },
+  jobsMustRunOnAuthorizedRunners: {
+    gitlab: {
+      controlDescription:
+        "Verifies that the jobs reading secrets (or the capabilities you choose) ask for an authorized runner through their tags: a runner you list, without a forbidden tag, and not one GitLab.com operates.",
+      controlWhyItMatters:
+        "A job that pulls secrets, signs code or deploys hands its credentials to whatever runner picks it up. On a runner the organization does not control, those secrets leave its infrastructure.",
+    },
+    github: {
+      controlDescription:
+        "Verifies that the jobs reading secrets (or the capabilities you choose) ask for an authorized runner through their `runs-on:` labels or runner group: a runner you list, without a forbidden label, and not a GitHub-hosted one.",
+      controlWhyItMatters:
+        "A job that pulls secrets, signs code or deploys hands its credentials to whatever runner picks it up. On a runner the organization does not control, those secrets leave its infrastructure.",
+    },
+  },
   numberOfProjectMembersMustRespectQuota: {
     gitlab: {
       controlDescription:
@@ -2765,6 +2779,189 @@ jobs:
         "Listing rulesets and tags needs only `Metadata: Read`, which every `GITHUB_TOKEN` carries. Without access, or where rulesets are unavailable, the control reports \"not evaluated\" and raises no finding.",
       ],
       relatedCodes: ["ISSUE-501", "ISSUE-701"],
+    },
+  },
+  "ISSUE-511": {
+    code: "ISSUE-511",
+    gitlab: {
+      title: "Job runs on a runner that is not authorized",
+      category: "Access and Authorization",
+      severity: "high",
+      productScope: "cli",
+      controlName: "Jobs must run on authorized runners",
+      controlConfigKey: "jobsMustRunOnAuthorizedRunners",
+      description:
+        "A job the rule applies to (by default a job that reads secrets) asks for a runner outside the authorized list. It satisfies no authorized entry, asks for a forbidden tag, or can be picked up by a runner GitLab.com operates.",
+      descriptionPoints: [
+        "A job reads secrets when it carries `secrets:` or `id_tokens:`, or its script calls a secret store's CLI such as `vault kv get` or `aws secretsmanager get-secret-value`.",
+        "The runner a job asks for is its `tags:`, or the `default: tags:` it inherits.",
+      ],
+      impact:
+        "The job's secrets, signing keys and OIDC tokens reach infrastructure the organization does not control. A job with no tag can be picked up by any runner that accepts untagged jobs, including GitLab's hosted runners on gitlab.com.",
+      remediation:
+        "Route the job to an authorized runner by setting its `tags:`, or set them once under `default:`. If the runner is one of yours, add it to the control's authorized runners.",
+      badExample: `# .gitlab-ci.yml: ❌ reads a Vault secret on any runner that takes untagged jobs
+deploy:
+  secrets:
+    DATABASE_PASSWORD:
+      vault: production/db/password@ops
+  script:
+    - ./deploy.sh`,
+      badExampleCaption: "The job reads a secret and names no runner tag.",
+      goodExample: `# .gitlab-ci.yml: ✅ every job inherits the tags of the company's runners
+default:
+  tags: [corp, linux]
+
+deploy:
+  secrets:
+    DATABASE_PASSWORD:
+      vault: production/db/password@ops
+  script:
+    - ./deploy.sh`,
+      goodExampleCaption: "The job inherits `tags: [corp, linux]`, which an authorized entry lists.",
+      tips: [
+        "One issue per job, and per `parallel: matrix` combination when the tags come from the matrix.",
+        "On gitlab.com, a job without any tag is reported when hosted runners are forbidden, since GitLab's hosted runners pick up untagged jobs. On a self-managed instance that rule never fires.",
+        "A tag shows where a job is routed, not who owns the runner: a maintainer can register a project runner with the tag `corp`.",
+        "CI/CD variables from the project settings reach every job without any keyword in the YAML, so the default scope does not cover them. Apply the control to all jobs for that.",
+        "If the control names a capability the effective capability list does not declare, it reports \"not evaluated\" rather than passing jobs it did not check.",
+      ],
+      relatedCodes: ["ISSUE-512"],
+    },
+    github: {
+      title: "Job runs on a runner that is not authorized",
+      category: "Access and Authorization",
+      severity: "high",
+      productScope: "cli",
+      controlName: "Jobs must run on authorized runners",
+      controlConfigKey: "jobsMustRunOnAuthorizedRunners",
+      description:
+        "A job the rule applies to (by default a job that reads secrets) asks for a runner outside the authorized list. It satisfies no authorized entry, asks for a forbidden label, or can be picked up by a GitHub-hosted runner.",
+      descriptionPoints: [
+        "A job reads secrets when it uses a secret store's action such as `hashicorp/vault-action`, is granted `id-token: write`, or reads `${{ secrets.* }}`. `secrets.GITHUB_TOKEN` does not count.",
+        "The runner a job asks for is its `runs-on:` labels and runner group. Labels are matched one by one and ignoring case, as GitHub routes them.",
+      ],
+      impact:
+        "The job's secrets, signing keys and OIDC tokens reach infrastructure the organization does not control.",
+      remediation:
+        "Route the job to an authorized runner through its `runs-on:` labels or runner group. If the runner is one of yours, add it to the control's authorized runners.",
+      badExample: `# .github/workflows/release.yml: ❌ fetches Vault secrets on a GitHub-hosted runner
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch secrets via Vault
+        uses: hashicorp/vault-action@v3
+        with:
+          url: \${{ vars.VAULT_ADDR }}
+          secrets: |
+            ci/data/signing token | SIGNING_TOKEN ;`,
+      badExampleCaption: "The job reads secrets and runs on `ubuntu-latest`, a GitHub-hosted runner.",
+      goodExample: `# .github/workflows/release.yml: ✅ on-demand runner started in the company's account
+jobs:
+  sign:
+    runs-on:
+      - runs-on=\${{ github.run_id }}
+      - runner=8cpu-linux-x64
+    permissions:
+      id-token: write
+    steps:
+      - name: Fetch secrets via Vault
+        uses: hashicorp/vault-action@v3
+        with:
+          url: \${{ vars.VAULT_ADDR }}
+          secrets: |
+            ci/data/signing token | SIGNING_TOKEN ;`,
+      goodExampleCaption: "The labels satisfy an authorized entry `runs-on=*`, `runner=*`. The single-string form `runs-on=${{ github.run_id }}/runner=8cpu-linux-x64` passes too.",
+      tips: [
+        "One issue per job, and per matrix combination when `runs-on:` comes from `${{ matrix.* }}`.",
+        "A label holding an expression is covered only by a pattern that matches whatever value the expression takes: `runs-on=*` covers `runs-on=${{ github.run_id }}`, but `*corp*` does not cover `${{ vars.CORP_RUNNER }}`. No runner registered in advance can carry a label built from the run id, but the label still does not prove who started the runner.",
+        "A label shows where a job is routed, not who owns the runner: a repository admin can add a self-hosted runner with any label. A runner group is stronger, since the organization decides which repositories it serves.",
+        "GitHub larger runners are GitHub-hosted but use your own labels, so the hosted-runner rule cannot recognize them.",
+        "A job that calls a reusable workflow is not judged itself: the called workflow's jobs are.",
+        "If the control names a capability the effective capability list does not declare, it reports \"not evaluated\" rather than passing jobs it did not check.",
+      ],
+      relatedCodes: ["ISSUE-512"],
+    },
+  },
+  "ISSUE-512": {
+    code: "ISSUE-512",
+    gitlab: {
+      title: "Job's runner cannot be known before it runs",
+      category: "Access and Authorization",
+      severity: "high",
+      productScope: "cli",
+      controlName: "Jobs must run on authorized runners",
+      controlConfigKey: "jobsMustRunOnAuthorizedRunners",
+      description:
+        "A job the rule applies to asks for a runner through a `$VARIABLE` in its `tags:`, and whether that runner is authorized depends on the value the variable takes at run time.",
+      impact:
+        "Whoever can set the variable picks the runner, and the job's secrets go to that runner.",
+      remediation:
+        "Write the job's tags as literal values. A `parallel: matrix` value is expanded and judged per combination, so a matrix can replace the variable.",
+      badExample: `# .gitlab-ci.yml: ❌ the tag comes from a variable
+deploy:
+  tags: [$RUNNER_TAG]
+  secrets:
+    DATABASE_PASSWORD:
+      vault: production/db/password@ops
+  script:
+    - ./deploy.sh`,
+      badExampleCaption: "Plumber cannot tell which runner `$RUNNER_TAG` selects.",
+      goodExample: `# .gitlab-ci.yml: ✅ literal tags
+deploy:
+  tags: [corp, linux]
+  secrets:
+    DATABASE_PASSWORD:
+      vault: production/db/password@ops
+  script:
+    - ./deploy.sh`,
+      tips: [
+        "The issue is raised only when the variable decides the outcome: when no authorized entry is satisfied without guessing its value, or when it could hold a forbidden or hosted tag. If the job's literal tags already satisfy an entry and the variable could hold nothing forbidden, it passes.",
+      ],
+      relatedCodes: ["ISSUE-511"],
+    },
+    github: {
+      title: "Job's runner cannot be known before it runs",
+      category: "Access and Authorization",
+      severity: "high",
+      productScope: "cli",
+      controlName: "Jobs must run on authorized runners",
+      controlConfigKey: "jobsMustRunOnAuthorizedRunners",
+      description:
+        "A job the rule applies to asks for a runner through an expression in `runs-on:`, such as `${{ inputs.runner }}` or `${{ vars.RUNNER }}`, and whether that runner is authorized depends on the value the expression takes at run time.",
+      impact:
+        "Whoever can set the input or variable picks the runner, and the job's secrets go to that runner.",
+      remediation:
+        "Write the job's runner as literal labels, or keep the expression inside a label an authorized entry covers whatever its value, such as `runs-on=${{ github.run_id }}` under `runs-on=*`. A matrix value is expanded and judged per combination.",
+      badExample: `# .github/workflows/deploy.yml: ❌ the runner comes from a workflow input
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        type: string
+jobs:
+  deploy:
+    runs-on: \${{ inputs.runner }}
+    steps:
+      - run: ./deploy.sh
+        env:
+          TOKEN: \${{ secrets.DEPLOY_TOKEN }}`,
+      badExampleCaption: "Plumber cannot tell which runner `inputs.runner` selects.",
+      goodExample: `# .github/workflows/deploy.yml: ✅ literal labels
+jobs:
+  deploy:
+    runs-on: [self-hosted, corp, linux]
+    steps:
+      - run: ./deploy.sh
+        env:
+          TOKEN: \${{ secrets.DEPLOY_TOKEN }}`,
+      tips: [
+        "The issue is raised only when the expression decides the outcome: when no authorized entry is satisfied without guessing its value, or when it could hold a forbidden or hosted label.",
+        "A label is compared through the literal text around its expressions, so `runs-on=${{ inputs.x }}` can never become `ubuntu-latest`. `github.run_id`, `run_number` and `run_attempt` only hold digits, so the on-demand runner label never raises this issue.",
+        "`runs-on` built from `${{ matrix.* }}` is expanded instead: each combination is judged under ISSUE-511.",
+      ],
+      relatedCodes: ["ISSUE-511"],
     },
   },
   "ISSUE-701": {
