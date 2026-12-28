@@ -17,7 +17,7 @@ workflows:
         - 'actions/setup-node@v7.2.0'
     '.github/workflows/plumber.yml':
         - 'actions/checkout@v7.0.1'
-        - 'getplumber/plumber@v0.7.39'
+        - 'getplumber/plumber@v0.7.40'
     '.github/workflows/preview.yaml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
@@ -36,7 +36,7 @@ workflows:
         - 'actions/setup-node@v7.2.0'
     '.github/workflows/seo-audit.yml':
         - 'actions/checkout@v7.0.1'
-        - 'actions/github-script@v8.0.0'
+        - 'actions/github-script@v9.0.0'
         - 'actions/setup-node@v7.2.0'
         - 'actions/upload-artifact@v7.0.2'
     '.github/workflows/verify-lockfile.yml':
@@ -52,9 +52,9 @@ dependencies:
         commit: 'sha1-bbc44d14a204704ccc493733616cd1e93a0321ec'
         owner_id: 44036562
         repo_id: 476372928
-    'actions/github-script@v8.0.0':
-        ref: 'v8.0.0'
-        commit: 'sha1-ed597411d8f924073f98dfc5c65a23a2325f34cd'
+    'actions/github-script@v9.0.0':
+        ref: 'v9.0.0'
+        commit: 'sha1-3a2844b7e9c422d3c10d287c895573f7108da1b3'
         owner_id: 44036562
         repo_id: 205262760
     'actions/setup-node@v7.2.0':
@@ -72,9 +72,9 @@ dependencies:
         commit: 'sha1-cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         owner_id: 44036562
         repo_id: 192625955
-    'getplumber/plumber@v0.7.39':
-        ref: 'v0.7.39'
-        commit: 'sha1-09facb2dc36d715eaa31dc0a4a97008cde99cf5e'
+    'getplumber/plumber@v0.7.40':
+        ref: 'v0.7.40'
+        commit: 'sha1-f2818a49b87f65b0b8f73c6bd5d255a4ac6f194d'
         owner_id: 255179076
         repo_id: 1137327132
         uses:
