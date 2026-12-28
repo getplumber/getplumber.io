@@ -582,7 +582,7 @@ When non-empty, each entry has the shape shown in the [GitHub authentication sec
 | `codeLosses` | array | The individual findings per issue code: `code`, `severity`, `count`, `weight`, `uncappedLoss`, `cappedLoss`. |
 | `pathCounts` | object | How many paths of each tier. |
 | `bestFix` | object | The single fix that recovers the most points: `code`, `subject`, `pathId` (when the fix removes a path), `pointsGained`, `newPoints`, `newLetter`, `sentence`. |
-| `situation` | string | The facts the paths were read from, as one line: the repository's visibility, its default branch and whether it is protected, the jobs and workflows (or pipeline) and how many publish or deploy. |
+| `situation` | string | The facts the paths were read from, as one line: the repository's visibility, its default branch and whether it is protected, the jobs and workflows (or pipeline) and how many publish or deploy. On GitHub it ends with the default token: `can write` or `read only` and how that was read (`read from a run's log`, `a write by github-actions[bot] proved it`), `unknown, scored as contents and packages write`, or `not used, every job declares or inherits its permissions`. |
 | `losses` | array | Kept for the readers that expect it; under the previous score, the losses per severity. |
 
 #### The `pathBlocks` array
