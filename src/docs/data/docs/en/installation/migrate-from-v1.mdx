@@ -46,6 +46,11 @@ The work is done by one tool, `v1migrate`, in four steps:
   - To make a policy cover a whole group in v2: add a portfolio with a rule on that group, after
     the migration.
   - To make it cover every project: tick **Apply to all** on the policy.
+  A group picked by hand inside a v1 portfolio is a different case, and it is carried: it becomes a
+  rule on that group, so the v2 portfolio takes in every project under the group. In v1 such a pick
+  only added the group itself, so a migrated portfolio can hold more projects than it showed in v1.
+  The report lists each rule on a `rule: group` line. Remove the ones you do not want on the
+  portfolio's page in v2.
 - **A second copy of the same control in one policy**. v2 holds one configuration per control per
   policy. The first copy is migrated, each later one is skipped, and the report names them on
   `DUPLICATE:` lines. If the copies had different configurations, check that control in v2 after
