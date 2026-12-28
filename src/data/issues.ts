@@ -1732,22 +1732,23 @@ deploy:
 # Settings > Merge requests:
 #
 #   Merge method: Merge commit (policy requires: Fast-forward merge)
-#   Squash commits: Not enforced (policy requires: Always squash)
-#   Delete source branch: Not enforced
+#   Enable "Delete source branch" option by default: disabled (policy requires: enabled)
+#   Squash commits when merging: Allow (policy requires: Require)
 #
 # These settings create merge commits that clutter history
 # and allow inconsistent commit messages.`,
-      badExampleCaption: "MR settings use merge commits and don't enforce squashing, violating the policy.",
+      badExampleCaption: "The merge method is Merge commit and squashing is only allowed, where the policy requires Fast-forward merge and Require.",
       goodExample: `# GitLab project settings - ✅ MR settings match the policy
 # Settings > Merge requests:
 #
 #   Merge method: Fast-forward merge
-#   Squash commits: Always (required by policy)
-#   Delete source branch: Enabled by default`,
-      goodExampleCaption: "MR settings match the policy: fast-forward merge and always squash.",
+#   Enable "Delete source branch" option by default: enabled
+#   Squash commits when merging: Require`,
+      goodExampleCaption: "MR settings match the policy: Fast-forward merge, and squashing required.",
       tips: [
         "Fast-forward merge keeps a linear history, making it easier to bisect and revert.",
-        "Enforcing squash commits ensures each feature is represented as a single atomic commit.",
+        "Requiring squash commits ensures each feature is represented as a single atomic commit.",
+        "The issue lists each setting that does not match, with GitLab's own names and in the order of the Settings > Merge requests page, so you can go down the page and the list together.",
         "Check your Plumber Platform policy for the exact merge and squash settings required.",
         "\"Pipelines must succeed\" and \"All threads must be resolved\" are in the same Settings > Merge requests page, under Merge checks, and exist on every GitLab tier.",
       ],
